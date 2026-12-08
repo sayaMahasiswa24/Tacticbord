@@ -47,15 +47,13 @@ export const saveLocalTactic = (tactic) => {
 };
 
 /**
- * Delete a tactic from localStorage by index or id
+ * Delete a tactic from localStorage by id
  */
-export const deleteLocalTactic = (identifier) => {
+export const deleteLocalTactic = (id) => {
   if (typeof window === 'undefined') return false;
   try {
     const tactics = getLocalTactics();
-    const updated = typeof identifier === 'number'
-      ? tactics.filter((_, idx) => idx !== identifier)
-      : tactics.filter(t => t.id !== identifier);
+    const updated = tactics.filter(t => t.id !== id);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     return true;
   } catch (err) {
@@ -67,7 +65,7 @@ export const deleteLocalTactic = (identifier) => {
 /**
  * Export a tactical setup as a downloadable JSON file
  */
-export const exportTacticJSON = (tactic, filename = 'tactic.json') => {
+export const exportTacticJSON = (tactic) => {
   if (typeof window === 'undefined') return;
   const jsonStr = JSON.stringify(tactic, null, 2);
   const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -109,9 +107,11 @@ export const importTacticJSON = (file) => {
  */
 export const shareTactic = async (tactic) => {
   if (typeof window === 'undefined') return false;
+  const title = tactic?.title || tactic?.name || 'Football Tactical Board';
+  const formationSuffix = tactic?.formation ? ` (Formasi: ${tactic.formation})` : '';
   const shareData = {
-    title: tactic.title || tactic.name || 'Football Tactical Board',
-    text: `Papan Taktik Sepak Bola: ${tactic.title || tactic.name} (Formasi: ${tactic.formation})`,
+    title,
+    text: `Papan Taktik Sepak Bola: ${title}${formationSuffix}`,
     url: window.location.href
   };
 
@@ -124,7 +124,6 @@ export const shareTactic = async (tactic) => {
     }
   }
 
-  // Fallback to clipboard
   try {
     await navigator.clipboard.writeText(window.location.href);
     return { shared: true, method: 'clipboard' };

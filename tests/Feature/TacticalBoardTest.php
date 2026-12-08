@@ -145,7 +145,7 @@ class TacticalBoardTest extends TestCase
     {
         config(['features.ai_assistant_enabled' => true]);
 
-        $response = $this->get('/');
+        $response = $this->get('/board');
         $response->assertStatus(200);
         $response->assertInertia(fn (Assert $page) => $page
             ->component('TacticalBoard/Index')
@@ -181,6 +181,26 @@ class TacticalBoardTest extends TestCase
                     'ai_assistant_enabled' => false,
                 ],
             ],
+        ]);
+    }
+
+    public function test_it_keeps_configured_sqlite_database_in_non_vercel_production(): void
+    {
+        $originalDb = config('database.connections.sqlite.database');
+        $originalEnv = config('app.env');
+
+        config([
+            'app.env' => 'production',
+            'database.connections.sqlite.database' => '/var/www/html/database/database.sqlite',
+        ]);
+
+        (new \App\Providers\AppServiceProvider($this->app))->register();
+
+        $this->assertSame('/var/www/html/database/database.sqlite', config('database.connections.sqlite.database'));
+
+        config([
+            'app.env' => $originalEnv,
+            'database.connections.sqlite.database' => $originalDb,
         ]);
     }
 }

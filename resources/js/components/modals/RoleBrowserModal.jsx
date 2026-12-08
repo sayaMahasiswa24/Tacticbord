@@ -1,19 +1,24 @@
 import React from 'react';
 import { ROLE_MASTER, TC } from '../../data/tacticData';
-const RoleBrowserModal = ({ isBrowserOpen, setIsBrowserOpen }) => {
+
+const RoleBrowserModal = ({ isBrowserOpen, setIsBrowserOpen, playerRoles }) => {
   if (!isBrowserOpen) return null;
+  const roleList = playerRoles && Object.keys(playerRoles).length > 0
+    ? Object.values(playerRoles)
+    : ROLE_MASTER;
+  const groupNames = { GK: 'Kiper', DEF: 'Bertahan', MID: 'Gelandang', FWD: 'Penyerang' };
+
   return (
     <div className="overlay open" onClick={(e) => { if (e.target === e.currentTarget) setIsBrowserOpen(false); }}>
       <div className="modal wide">
         <div className="mh">
           <div style={{ fontSize: 24 }}>📚</div>
-          <div><div className="mtitle">Role Database</div><div className="msub">29 role lengkap</div></div>
+          <div><div className="mtitle">Role Database</div><div className="msub">{`${roleList.length} role lengkap`}</div></div>
           <button className="mclose" onClick={() => setIsBrowserOpen(false)}>&#x2715;</button>
         </div>
         <div className="mb">
           {['GK', 'DEF', 'MID', 'FWD'].map(group => {
-            const groupNames = { GK: 'Kiper', DEF: 'Bertahan', MID: 'Gelandang', FWD: 'Penyerang' };
-            const roles = ROLE_MASTER.filter(r => r.posGroup === group);
+            const roles = roleList.filter(r => (r.category || r.posGroup) === group);
             if (!roles.length) return null;
             return (
               <div key={group} className="rg">
@@ -33,4 +38,5 @@ const RoleBrowserModal = ({ isBrowserOpen, setIsBrowserOpen }) => {
     </div>
   );
 };
+
 export default RoleBrowserModal;

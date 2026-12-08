@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useMemo } from 'react';
 import { router } from '@inertiajs/react';
 import { FORMATIONS } from '../data/tacticData';
-import { getLocalTactics, saveLocalTactic, deleteLocalTactic, exportTacticJSON, shareTactic } from '../utils/localTacticsStorage';
+import { getLocalTactics, saveLocalTactic, deleteLocalTactic } from '../utils/localTacticsStorage';
 
 const DEFAULT_SERVER_TACTICS = [];
 
@@ -12,6 +12,7 @@ export const useTacticStorage = ({
   assignedRoles, setAssignedRoles,
   activeStyleId, setActiveStyleId,
   overlays, setOverlays,
+  drawingPaths, setDrawingPaths,
   stopSim, showToast, scenario,
   serverTactics = DEFAULT_SERVER_TACTICS
 }) => {
@@ -19,29 +20,24 @@ export const useTacticStorage = ({
   const [isLoadOpen, setIsLoadOpen] = useState(false);
   const [saveName, setSaveName] = useState('');
   const [saveNote, setSaveNote] = useState('');
-  const [allSaves, setAllSaves] = useState(serverTactics || []);
-  const lastTacticsKeyRef = useRef(null);
+  const [localSaves, setLocalSaves] = useState(() => getLocalTactics());
+  const [deletedServerIds, setDeletedServerIds] = useState(() => new Set());
 
-  // Merge server tactics and local storage tactics without infinite re-render loops
-  useEffect(() => {
-    const serialized = JSON.stringify(serverTactics || []);
-    if (lastTacticsKeyRef.current === serialized) {
-      return;
-    }
-    lastTacticsKeyRef.current = serialized;
+  // Derive combined list without JSON.stringify or setState inside useEffect
+  const allSaves = useMemo(() => {
+    const serverList = (serverTactics || []).filter(s => !deletedServerIds.has(s.id));
+    const serverMap = new Set(serverList.map(s => s.id));
+    return [
+      ...serverList,
+      ...localSaves.filter(s => !s.id || !serverMap.has(s.id))
+    ];
+  }, [serverTactics, localSaves, deletedServerIds]);
 
-    try {
-      const localSaves = getLocalTactics();
-      const serverMap = new Set((serverTactics || []).map(s => s.id));
-      const combined = [
-        ...(serverTactics || []),
-        ...localSaves.filter(s => !s.id || !serverMap.has(s.id))
-      ];
-      setAllSaves(combined);
-    } catch {
-      setAllSaves(serverTactics || []);
-    }
-  }, [serverTactics]);
+  const closeSaveModal = () => {
+    setIsSaveOpen(false);
+    setSaveName('');
+    setSaveNote('');
+  };
 
   const saveTacticToStorage = () => {
     if (!saveName.trim()) {
@@ -57,36 +53,36 @@ export const useTacticStorage = ({
       enemies,
       assignedRoles,
       activeStyleId,
+      annotations: drawingPaths || [],
       overlays,
       scenarioLayers: scenario ? scenario.layers : []
     };
 
-    // Save locally for instant persistence and zero-loss on serverless Vercel
-    saveLocalTactic(payload);
+    const saveOfflineFallback = (msg, col) => {
+      saveLocalTactic(payload);
+      setLocalSaves(getLocalTactics());
+      closeSaveModal();
+      showToast(msg, col);
+    };
 
-    // Persist to Laravel SQLite via Inertia router
     try {
       router.post('/tactics', payload, {
         preserveScroll: true,
         preserveState: true,
-        onSuccess: () => {
-          setIsSaveOpen(false);
-          setSaveName('');
-          setSaveNote('');
+        onSuccess: (page) => {
+          const updated = page?.props?.savedTactics || [];
+          const synced = updated.find(s => s.name === payload.title);
+          if (synced?.id) {
+            saveLocalTactic({ ...payload, id: synced.id, savedAt: synced.savedAt });
+            setLocalSaves(getLocalTactics());
+          }
+          closeSaveModal();
           showToast('Taktik berhasil disimpan ke SQLite', '#16a34a');
         },
-        onError: () => {
-          setIsSaveOpen(false);
-          setSaveName('');
-          setSaveNote('');
-          showToast('Taktik tersimpan (mode offline)', '#f59e0b');
-        }
+        onError: () => saveOfflineFallback('Taktik tersimpan (mode offline)', '#f59e0b')
       });
     } catch {
-      setIsSaveOpen(false);
-      setSaveName('');
-      setSaveNote('');
-      showToast('Taktik tersimpan lokal', '#16a34a');
+      saveOfflineFallback('Taktik tersimpan lokal', '#16a34a');
     }
   };
 
@@ -108,6 +104,9 @@ export const useTacticStorage = ({
     setAssignedRoles(save.assignedRoles || {});
     setActiveStyleId(save.activeStyleId || null);
     setOverlays(save.overlays || { zone: true, pass: false });
+    if (setDrawingPaths) {
+      setDrawingPaths(save.annotations || []);
+    }
 
     if (scenario && save.scenarioLayers) {
       scenario.setLayers(save.scenarioLayers);
@@ -126,7 +125,9 @@ export const useTacticStorage = ({
     const save = allSaves[idx];
     if (!save) return;
 
-    if (save.id) {
+    const isLocalOnly = typeof save.id === 'string' && save.id.startsWith('local_');
+    if (save.id && !isLocalOnly) {
+      setDeletedServerIds(prev => new Set(prev).add(save.id));
       try {
         router.delete(`/tactics/${save.id}`, {
           preserveScroll: true,
@@ -137,38 +138,13 @@ export const useTacticStorage = ({
       } catch (err) {
         console.error(err);
       }
+    } else {
+      showToast('Taktik lokal dihapus', '#6b7280');
     }
 
-    // Also remove from local storage
-    deleteLocalTactic(idx);
-
-    setAllSaves(prev => prev.filter((_, i) => i !== idx));
-    showToast('Taktik dihapus', '#6b7280');
-  };
-
-  const exportCurrentTactic = () => {
-    const payload = {
-      title: saveName.trim() || 'Taktik Saya',
-      formation: curFId,
-      players: players.map(p => ({ id: p.id, posType: p.posType, cx: p.cx, cy: p.cy, number: p.number, x: p.x, y: p.y })),
-      enemies,
-      assignedRoles,
-      activeStyleId,
-      overlays,
-      scenarioLayers: scenario ? scenario.layers : []
-    };
-    exportTacticJSON(payload);
-    showToast('Taktik diekspor ke file JSON', '#16a34a');
-  };
-
-  const shareCurrentTactic = async () => {
-    const payload = {
-      title: saveName.trim() || 'Taktik Saya',
-      formation: curFId,
-    };
-    const res = await shareTactic(payload);
-    if (res.method === 'clipboard') {
-      showToast('Tautan taktik disalin ke clipboard', '#16a34a');
+    if (save.id) {
+      deleteLocalTactic(save.id);
+      setLocalSaves(getLocalTactics());
     }
   };
 
@@ -180,8 +156,6 @@ export const useTacticStorage = ({
     allSaves,
     saveTacticToStorage,
     loadTacticFromStorage,
-    deleteSaveFromStorage,
-    exportCurrentTactic,
-    shareCurrentTactic
+    deleteSaveFromStorage
   };
 };

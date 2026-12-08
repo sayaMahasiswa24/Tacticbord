@@ -1,4 +1,3 @@
-import './bootstrap';
 import '../css/index.css';
 import '../css/app.css';
 import '../css/landing.css';

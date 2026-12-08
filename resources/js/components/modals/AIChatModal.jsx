@@ -13,7 +13,7 @@ const AIChatModal = ({ isAIChatOpen, setIsAIChatOpen, chatHistory, chatInput, se
           {chatHistory.length === 0 && <div className="chat-empty">💡 Tanyakan apa saja soal taktik sepak bola! (Asisten ini dikonfigurasi khusus untuk membahas sepak bola saja)</div>}
           {chatHistory.map((m, i) => (
             <div key={i} className={`chat-msg ${m.role === 'user' ? 'user' : 'ai'}`}>
-              {m.role === 'user' ? m.content : <span dangerouslySetInnerHTML={{ __html: m.content.replace(/\n/g, '<br>') }} />}
+              {m.role === 'user' ? m.content : <span style={{ whiteSpace: 'pre-wrap' }}>{m.content}</span>}
             </div>
           ))}
           {chatBusy && <div className="chat-loading"><div className="chat-spinner"></div><span>Menganalisis...</span></div>}

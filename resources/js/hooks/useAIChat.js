@@ -25,7 +25,7 @@ export const useAIChat = (curFId, assignedRoles, showToast) => {
       } else {
         setChatHistory(prev => [...prev, { role: 'assistant', content: data.reply }]);
       }
-    } catch (err) {
+    } catch {
       showToast('Gagal menghubungi server.', '#ef4444');
     } finally {
       setChatBusy(false);

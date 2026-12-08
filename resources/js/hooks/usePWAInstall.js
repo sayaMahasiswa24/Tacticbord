@@ -3,39 +3,32 @@ import { useState, useEffect, useCallback } from 'react';
 export function usePWAInstall() {
     const [deferredPrompt, setDeferredPrompt] = useState(null);
     const [isInstallable, setIsInstallable] = useState(false);
-    const [isInstalled, setIsInstalled] = useState(false);
-    const [isIOS, setIsIOS] = useState(false);
+    const [isInstalled, setIsInstalled] = useState(() => {
+        if (typeof window === 'undefined') return false;
+        return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    });
+    const [isIOS] = useState(() => {
+        if (typeof window === 'undefined') return false;
+        const ua = window.navigator.userAgent.toLowerCase();
+        return /iphone|ipad|ipod/.test(ua) && !window.MSStream;
+    });
     const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
     const [showInstallGuide, setShowInstallGuide] = useState(false);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
 
-        // Check standalone / installed status
-        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-        if (isStandalone) {
-            setIsInstalled(true);
-        }
-
-        // Detect iOS
-        const ua = window.navigator.userAgent.toLowerCase();
-        const isAppleMobile = /iphone|ipad|ipod/.test(ua) && !window.MSStream;
-        setIsIOS(isAppleMobile);
-
-        // Track online/offline status
         const handleOnline = () => setIsOnline(true);
         const handleOffline = () => setIsOnline(false);
         window.addEventListener('online', handleOnline);
         window.addEventListener('offline', handleOffline);
 
-        // Capture PWA install prompt
         const handleBeforeInstallPrompt = (e) => {
             e.preventDefault();
             setDeferredPrompt(e);
             setIsInstallable(true);
         };
 
-        // Capture successful app installation
         const handleAppInstalled = () => {
             setIsInstalled(true);
             setIsInstallable(false);
@@ -76,7 +69,6 @@ export function usePWAInstall() {
             }
         }
 
-        // If native prompt is not available, show the step-by-step install modal
         setShowInstallGuide(true);
         return { outcome: isIOS ? 'ios-guide' : 'manual-guide' };
     }, [deferredPrompt, isInstalled, isIOS]);

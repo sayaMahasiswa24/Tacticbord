@@ -18,10 +18,9 @@ const PitchCanvas = ({
   isLandscape, getPointerCoords,
   onDown, onMove, onUp,
   onDrawStart, onDrawMove, onDrawEnd,
-  curFId,
   phase, triggerPhase, simSpd, setSimSpd,
   overlays, setOverlays,
-  roster, addPlayer, addPlayers, updatePlayer, deletePlayer,
+  roster, addPlayer, addPlayers, deletePlayer,
   scenario,
   setIsBrowserOpen, setIsSaveOpen, setIsLoadOpen,
   renderPitch, redrawDrawings
@@ -43,62 +42,79 @@ const PitchCanvas = ({
     return () => mql.removeEventListener('change', update);
   }, []);
 
-  // ── Touch event listeners (passive:false agar bisa preventDefault) ──────
+  // ── Touch event listeners (attach once, read latest handlers via ref) ─────
+  const handlersRef = useRef({ getPointerCoords, onDown, onMove, onUp, onDrawStart, onDrawMove, onDrawEnd, dragId, drawTool });
   useEffect(() => {
-    const canvasMC = mcRef.current; 
+    handlersRef.current = { getPointerCoords, onDown, onMove, onUp, onDrawStart, onDrawMove, onDrawEnd, dragId, drawTool };
+  });
+
+  useEffect(() => {
+    const canvasMC = mcRef.current;
     const canvasDC = drawcRef.current;
     if (!canvasMC || !canvasDC) return;
 
+    let touchDragging = false;
+
     const handleTouchStartMC = (e) => {
+      const h = handlersRef.current;
       const t = e.touches[0];
-      const { x, y } = getPointerCoords(t.clientX, t.clientY);
-      if (onDown(x, y)) e.preventDefault();
+      const { x, y } = h.getPointerCoords(t.clientX, t.clientY);
+      if (h.onDown(x, y)) {
+        touchDragging = true;
+        e.preventDefault();
+      }
     };
     const handleTouchMoveMC = (e) => {
+      const h = handlersRef.current;
       const t = e.touches[0];
-      const { x, y } = getPointerCoords(t.clientX, t.clientY);
-      onMove(x, y, t.clientX, t.clientY);
-      if (dragId !== null) e.preventDefault();
+      const { x, y } = h.getPointerCoords(t.clientX, t.clientY);
+      h.onMove(x, y, t.clientX, t.clientY);
+      if (touchDragging || h.dragId !== null) e.preventDefault();
     };
     const handleTouchEndMC = (e) => {
+      touchDragging = false;
+      const h = handlersRef.current;
       const t = e.changedTouches[0];
-      const { x, y } = getPointerCoords(t.clientX, t.clientY);
-      onUp(x, y, t.clientX, t.clientY);
+      const { x, y } = h.getPointerCoords(t.clientX, t.clientY);
+      h.onUp(x, y, t.clientX, t.clientY);
     };
     const handleTouchStartDC = (e) => {
-      if (drawTool === 'select') return;
+      const h = handlersRef.current;
+      if (h.drawTool === 'select') return;
       const t = e.touches[0];
-      const { x, y } = getPointerCoords(t.clientX, t.clientY);
-      onDrawStart(x, y);
+      const { x, y } = h.getPointerCoords(t.clientX, t.clientY);
+      h.onDrawStart(x, y);
       e.preventDefault();
     };
     const handleTouchMoveDC = (e) => {
-      if (drawTool === 'select') return;
+      const h = handlersRef.current;
+      if (h.drawTool === 'select') return;
       const t = e.touches[0];
-      const { x, y } = getPointerCoords(t.clientX, t.clientY);
-      onDrawMove(x, y, canvasDC);
+      const { x, y } = h.getPointerCoords(t.clientX, t.clientY);
+      h.onDrawMove(x, y, canvasDC);
       e.preventDefault();
     };
     const handleTouchEndDC = () => {
-      if (drawTool !== 'select') onDrawEnd(canvasDC);
+      const h = handlersRef.current;
+      if (h.drawTool !== 'select') h.onDrawEnd(canvasDC);
     };
-    
+
     canvasMC.addEventListener('touchstart', handleTouchStartMC, { passive: false });
     canvasMC.addEventListener('touchmove', handleTouchMoveMC, { passive: false });
     canvasMC.addEventListener('touchend', handleTouchEndMC);
     canvasDC.addEventListener('touchstart', handleTouchStartDC, { passive: false });
     canvasDC.addEventListener('touchmove', handleTouchMoveDC, { passive: false });
     canvasDC.addEventListener('touchend', handleTouchEndDC);
-    
-    return () => { 
-      canvasMC.removeEventListener('touchstart', handleTouchStartMC); 
-      canvasMC.removeEventListener('touchmove', handleTouchMoveMC); 
-      canvasMC.removeEventListener('touchend', handleTouchEndMC); 
-      canvasDC.removeEventListener('touchstart', handleTouchStartDC); 
-      canvasDC.removeEventListener('touchmove', handleTouchMoveDC); 
-      canvasDC.removeEventListener('touchend', handleTouchEndDC); 
+
+    return () => {
+      canvasMC.removeEventListener('touchstart', handleTouchStartMC);
+      canvasMC.removeEventListener('touchmove', handleTouchMoveMC);
+      canvasMC.removeEventListener('touchend', handleTouchEndMC);
+      canvasDC.removeEventListener('touchstart', handleTouchStartDC);
+      canvasDC.removeEventListener('touchmove', handleTouchMoveDC);
+      canvasDC.removeEventListener('touchend', handleTouchEndDC);
     };
-  }, [curFId, getPointerCoords, onDown, onMove, onUp, onDrawStart, onDrawMove, onDrawEnd, dragId, drawTool, mcRef, drawcRef]);
+  }, [mcRef, drawcRef]);
 
   // ── Fit-to-container: lapangan selalu proporsional di semua device ─────────
   const wrapRef = useRef(null);
@@ -149,7 +165,7 @@ const PitchCanvas = ({
     if (drawcRef.current) {
       redrawDrawings?.(drawcRef.current);
     }
-  }, [canvasW, canvasH, finalW, finalH, isLandscape, renderPitch, redrawDrawings]);
+  }, [canvasW, canvasH, finalW, finalH, isLandscape, renderPitch, redrawDrawings, mcRef, drawcRef]);
 
   // touch-action diextract agar tidak di-evaluasi berulang di JSX
   const drawingTouchAction = drawTool !== 'select' ? 'none' : 'auto';
@@ -165,7 +181,7 @@ const PitchCanvas = ({
         />
         <RightSidebar 
           roster={roster} addPlayer={addPlayer} addPlayers={addPlayers}
-          updatePlayer={updatePlayer} deletePlayer={deletePlayer}
+          deletePlayer={deletePlayer}
           scenario={scenario}
           setIsBrowserOpen={setIsBrowserOpen}
           setIsSaveOpen={setIsSaveOpen}

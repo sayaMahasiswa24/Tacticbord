@@ -3,7 +3,7 @@ import React, { useState, useRef } from 'react';
 const POSITIONS = ['CF', 'W', 'AM', 'CM', 'DM', 'WB', 'FB', 'CB', 'GK'];
 
 const RightSidebar = ({
-  roster, addPlayer, addPlayers, updatePlayer, deletePlayer,
+  roster, addPlayer, addPlayers, deletePlayer,
   scenario,
   setIsBrowserOpen, setIsSaveOpen, setIsLoadOpen
 }) => {
@@ -55,8 +55,11 @@ const RightSidebar = ({
 
       for (let i = startIdx; i < lines.length; i++) {
         const line = lines[i];
-        // Split by comma or semicolon
-        const cols = line.split(/[,;]/).map(c => c.trim());
+        // Split CSV respecting double-quoted values and empty cells
+        const cols = Array.from(
+          line.matchAll(/(?:^|[,;])("(?:""|[^"])*"|[^,;]*)/g),
+          m => m[1].trim().replace(/^"|"$/g, '').replace(/""/g, '"')
+        );
         
         // Expected columns: ID, NAMA, NOMER PUNGGUNG, POSISI, SQUAD/SUB, KAKI
         if (cols.length >= 2) { // At least needs a name
@@ -110,6 +113,7 @@ const RightSidebar = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (

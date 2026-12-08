@@ -12,8 +12,8 @@
     "dependencies": {
         "@inertiajs/react": "^2.0.0",
         "react": "^18.3.1",
-        "react-dom": "^18.3.1",
-        "react-auto-google-translate": "^1.0.3"
+        "react-auto-google-translate": "^1.0.3",
+        "react-dom": "^18.3.1"
     },
     "devDependencies": {
         "@testing-library/jest-dom": "^6.6.3",
@@ -22,7 +22,6 @@
         "@types/react": "^18.3.12",
         "@types/react-dom": "^18.3.1",
         "@vitejs/plugin-react": "^4.3.4",
-        "axios": "^1.7.9",
         "jsdom": "^25.0.1",
         "laravel-vite-plugin": "^1.2.0",
         "oxlint": "^1.71.0",

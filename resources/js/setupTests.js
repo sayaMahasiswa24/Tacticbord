@@ -44,3 +44,16 @@ global.ResizeObserver = class ResizeObserver {
   disconnect() {}
 };
 
+// Ensure localStorage works in jsdom under Node 25+ without --localstorage-file
+if (typeof globalThis.localStorage === 'undefined' || typeof globalThis.localStorage?.getItem !== 'function') {
+  let store = {};
+  const memoryStorage = {
+    getItem: (key) => (Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null),
+    setItem: (key, value) => { store[key] = String(value); },
+    removeItem: (key) => { delete store[key]; },
+    clear: () => { store = {}; },
+  };
+  Object.defineProperty(globalThis, 'localStorage', { value: memoryStorage, writable: true });
+  Object.defineProperty(window, 'localStorage', { value: memoryStorage, writable: true });
+}
+

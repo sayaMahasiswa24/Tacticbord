@@ -18,7 +18,7 @@ describe('PWA Offline & Install Functionality', () => {
       />
     );
 
-    expect(screen.getByText(/Pasang TacticBoard/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Pasang TacticBoard/i })).toBeInTheDocument();
     expect(screen.getByText(/Aplikasi Offline \(Progressive Web App\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Pasang Sekarang ke Perangkat/i })).toBeInTheDocument();
 
@@ -103,6 +103,6 @@ describe('PWA Offline & Install Functionality', () => {
       />
     );
 
-    expect(screen.getByText(/Offline/i)).toBeInTheDocument();
+    expect(screen.getByText('Offline')).toBeInTheDocument();
   });
 });

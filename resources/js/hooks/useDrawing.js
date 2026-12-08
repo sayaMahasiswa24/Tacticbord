@@ -222,7 +222,7 @@ export const useDrawing = () => {
     redrawDrawings(canvas, [...drawingPaths, drawRef.current.currentPath]);
   }, [drawingPaths, redrawDrawings]);
 
-  const handleDrawEnd = useCallback((canvas) => {
+  const handleDrawEnd = useCallback(() => {
     if (!drawRef.current.active) return;
     drawRef.current.active = false;
 

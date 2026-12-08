@@ -29,16 +29,33 @@ class TacticApiTest extends TestCase
         ];
     }
 
-    public function test_master_data_is_accessible_and_rate_limited(): void
+    public function test_master_data_is_accessible_cached_and_supports_etag(): void
     {
         $response = $this->get('/api/v1/master-data');
 
         $response->assertStatus(200)
             ->assertHeader('X-RateLimit-Limit', '60')
+            ->assertHeader('ETag')
             ->assertJsonPath('success', true)
             ->assertJsonStructure([
                 'data' => ['formations', 'playerRoles', 'tacticalZones', 'stylePresets'],
             ]);
+
+        $this->assertStringContainsString('max-age=3600', (string) $response->headers->get('Cache-Control'));
+
+        // Second request uses cache (0 SQL queries) and honors If-None-Match -> 304
+        $etag = $response->headers->get('ETag');
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+
+        $notModified = $this->withHeaders(['If-None-Match' => $etag])
+            ->get('/api/v1/master-data');
+
+        $this->assertCount(0, \Illuminate\Support\Facades\DB::getQueryLog());
+        \Illuminate\Support\Facades\DB::disableQueryLog();
+
+        $notModified->assertStatus(304);
+        $this->assertSame('', $notModified->getContent());
     }
 
     public function test_tactics_endpoints_require_auth_and_fail_closed_when_token_unset(): void
@@ -448,5 +465,120 @@ class TacticApiTest extends TestCase
         $this->withHeaders($this->authHeaders())
             ->postJson('/api/v1/tactics/batch-sync', ['mutations' => []])
             ->assertStatus(503);
+    }
+
+    public function test_index_paginates_results_and_rejects_invalid_per_page(): void
+    {
+        foreach (range(1, 5) as $i) {
+            SavedTactic::create([
+                'title' => "Taktik {$i}",
+                'formation_code' => '433',
+                'custom_positions' => ['players' => []],
+            ]);
+        }
+
+        $page1 = $this->withHeaders($this->authHeaders())
+            ->getJson('/api/v1/tactics?per_page=2&page=1');
+
+        $page1->assertStatus(200)
+            ->assertJsonPath('count', 2)
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 3)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.total', 5);
+
+        $page3 = $this->withHeaders($this->authHeaders())
+            ->getJson('/api/v1/tactics?per_page=2&page=3');
+
+        $page3->assertStatus(200)
+            ->assertJsonPath('count', 1)
+            ->assertJsonPath('meta.current_page', 3);
+
+        $this->withHeaders($this->authHeaders())
+            ->getJson('/api/v1/tactics?per_page=101')
+            ->assertStatus(422);
+    }
+
+    public function test_batch_sync_preloads_formations_and_tactics_without_n_plus_one(): void
+    {
+        $existing = SavedTactic::create([
+            'title' => 'Tactic To Delete',
+            'formation_code' => '433',
+            'custom_positions' => ['players' => []],
+        ]);
+
+        $mutations = [];
+        foreach (range(1, 5) as $i) {
+            $mutations[] = [
+                'action' => 'insert',
+                'client_uuid' => "preload-uuid-{$i}",
+                'timestamp' => now()->getTimestampMs() + 5000,
+                'payload' => ['title' => "Batch {$i}", 'formation' => $i % 2 === 0 ? '442' : '433'],
+            ];
+        }
+        $mutations[] = [
+            'action' => 'delete',
+            'client_uuid' => 'preload-del',
+            'server_id' => $existing->id,
+            'timestamp' => now()->getTimestampMs() + 5000,
+        ];
+        // Subsequent update on the deleted server_id in the same batch must report not_found
+        $mutations[] = [
+            'action' => 'update',
+            'client_uuid' => 'preload-upd-after-del',
+            'server_id' => $existing->id,
+            'timestamp' => now()->getTimestampMs() + 6000,
+            'payload' => ['title' => 'Should Not Resurrect'],
+        ];
+
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+
+        $res = $this->withHeaders($this->authHeaders())
+            ->postJson('/api/v1/tactics/batch-sync', ['mutations' => $mutations]);
+
+        $queries = \Illuminate\Support\Facades\DB::getQueryLog();
+        \Illuminate\Support\Facades\DB::disableQueryLog();
+
+        $res->assertStatus(200)
+            ->assertJsonPath('synced.5.status', 'deleted')
+            ->assertJsonPath('synced.6.status', 'not_found');
+
+        $formationSelects = array_filter($queries, fn ($q) => str_contains($q['query'], 'from "formations"'));
+        $this->assertCount(1, $formationSelects);
+    }
+
+    public function test_update_clears_nullable_arrays_when_explicit_null_is_sent(): void
+    {
+        $tactic = SavedTactic::create([
+            'title' => 'With Extras',
+            'formation_code' => '433',
+            'custom_positions' => [
+                'players' => [['id' => 0]],
+                'enemies' => [['id' => 99]],
+            ],
+            'assigned_roles' => [0 => 'sweeper_keeper'],
+            'annotations' => [['tool' => 'pen']],
+            'active_zones' => ['zone' => false, 'pass' => true],
+            'scenario_layers' => [['id' => '1']],
+        ]);
+
+        // Omitting optional arrays preserves them; sending null clears them
+        $res = $this->withHeaders($this->authHeaders())
+            ->putJson("/api/v1/tactics/{$tactic->id}", [
+                'enemies' => null,
+                'assignedRoles' => null,
+                'annotations' => null,
+                'overlays' => null,
+                'scenarioLayers' => null,
+            ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('data.players', [['id' => 0]])
+            ->assertJsonPath('data.enemies', [])
+            ->assertJsonPath('data.assignedRoles', [])
+            ->assertJsonPath('data.annotations', [])
+            ->assertJsonPath('data.overlays', ['zone' => true, 'pass' => false])
+            ->assertJsonPath('data.scenarioLayers', []);
     }
 }

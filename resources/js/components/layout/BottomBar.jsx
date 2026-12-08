@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { shareTactic } from '../../utils/localTacticsStorage';
 
 const BottomBar = ({
   drawTool, setDrawTool, drawColor, setDrawColor, clearDrawings, undoDrawing,
@@ -37,18 +38,8 @@ const BottomBar = ({
   }, [isColorOpen]);
 
   const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'Tacticbord',
-          text: 'Lihat formasi dan taktik ini di Tacticbord!',
-          url: window.location.href,
-        });
-      } catch (err) {
-        console.error('Share failed:', err);
-      }
-    } else {
-      navigator.clipboard.writeText(window.location.href);
+    const res = await shareTactic({ title: 'TacticBoard' });
+    if (res?.method === 'clipboard') {
       alert('Tautan disalin ke clipboard!');
     }
   };

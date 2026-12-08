@@ -24,7 +24,6 @@ describe('PitchCanvas Component', () => {
         onDrawStart={() => {}}
         onDrawMove={() => {}}
         onDrawEnd={() => {}}
-        curFId="433"
         phase={null}
         triggerPhase={() => {}}
         simSpd={1}
@@ -35,7 +34,6 @@ describe('PitchCanvas Component', () => {
         roster={[]}
         addPlayer={() => {}}
         addPlayers={() => {}}
-        updatePlayer={() => {}}
         deletePlayer={() => {}}
         scenario={{ layers: [], currentLayerIndex: 0 }}
         setIsBrowserOpen={() => {}}

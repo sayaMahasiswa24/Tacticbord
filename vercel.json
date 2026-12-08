@@ -5,44 +5,16 @@
     "api/index.php": {
       "runtime": "vercel-php@0.7.4",
       "includeFiles": "database/database.sqlite"
-    },
-    "api/health.php": {
-      "runtime": "vercel-php@0.7.4",
-      "includeFiles": "database/database.sqlite"
     }
   },
   "routes": [
-    {
-      "src": "/sw.js",
-      "dest": "/build/sw.js"
-    },
-    {
-      "src": "/registerSW.js",
-      "dest": "/build/registerSW.js"
-    },
-    {
-      "src": "/manifest.webmanifest",
-      "dest": "/build/manifest.webmanifest"
-    },
-    {
-      "src": "/workbox-(.*)",
-      "dest": "/build/workbox-$1"
-    },
-    {
-      "src": "/assets/(.*)",
-      "dest": "/build/assets/$1"
-    },
     {
       "src": "/build/(.*)",
       "dest": "/build/$1"
     },
     {
-      "src": "/(favicon\\.ico|favicon\\.svg|icons\\.svg|logo\\.png|mockup-showcase\\.png|robots\\.txt|\\.htaccess)",
+      "src": "/(sw\\.js|manifest\\.json|favicon\\.svg|icons\\.svg|logo\\.png|robots\\.txt|\\.htaccess)",
       "dest": "/$1"
-    },
-    {
-      "src": "/api/health",
-      "dest": "/api/health.php"
     },
     {
       "src": "/(.*)",

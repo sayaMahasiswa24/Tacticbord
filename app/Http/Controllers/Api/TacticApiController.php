@@ -4,10 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Formation;
-use App\Models\PlayerRole;
 use App\Models\SavedTactic;
-use App\Models\StylePreset;
-use App\Models\TacticalZone;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -18,90 +15,29 @@ use Illuminate\Support\Facades\Log;
 class TacticApiController extends Controller
 {
     /**
-     * Retrieve all master data required to initialize or cache in the native client.
+     * Retrieve all cached master data required to initialize the native client.
      */
-    public function masterData(): JsonResponse
+    public function masterData(Request $request): JsonResponse
     {
-        $formations = Formation::orderBy('display_order')->get()->mapWithKeys(function ($f) {
-            return [
-                $f->code => [
-                    'id' => $f->id,
-                    'code' => $f->code,
-                    'name' => $f->name,
-                    'description' => $f->description,
-                    'players' => $f->default_positions ?? [],
-                ],
-            ];
-        });
-
-        $playerRoles = PlayerRole::all()->mapWithKeys(function ($r) {
-            return [
-                $r->code => [
-                    'id' => $r->code,
-                    'name' => $r->name,
-                    'category' => $r->category,
-                    'posType' => $r->attributes['posType'] ?? '',
-                    'short' => $r->attributes['short'] ?? '',
-                    'side' => $r->attributes['side'] ?? 'center',
-                    'desc' => $r->description,
-                    'width' => $r->movement_vectors['width'] ?? 0.5,
-                    'depth' => $r->movement_vectors['depth'] ?? 0.5,
-                    'attackingRun' => $r->movement_vectors['attackingRun'] ?? false,
-                    'dropsDeep' => $r->movement_vectors['dropsDeep'] ?? false,
-                    'overlap' => $r->movement_vectors['overlap'] ?? 'none',
-                    'pressing' => $r->attributes['pressing'] ?? 'hold',
-                    'fillsSpace' => $r->attributes['fillsSpace'] ?? false,
-                    'attackSP' => $r->attributes['attackSP'] ?? false,
-                    'defendSP' => $r->attributes['defendSP'] ?? 'stay_back',
-                ],
-            ];
-        });
-
-        $tacticalZones = TacticalZone::all()->map(function ($z) {
-            return [
-                'id' => $z->id,
-                'key' => $z->zone_key,
-                'name' => $z->name,
-                'zone_type' => $z->zone_type,
-                'coordinates' => $z->coordinates,
-                'color_hex' => $z->color_hex,
-                'description' => $z->description,
-            ];
-        });
-
-        $stylePresets = StylePreset::orderBy('display_order')->get()->mapWithKeys(function ($sp) {
-            return [
-                $sp->code => [
-                    'id' => $sp->id,
-                    'style_id' => $sp->code,
-                    'name' => $sp->name,
-                    'emoji' => $sp->emoji,
-                    'formation' => $sp->formation_code,
-                    'description' => $sp->description,
-                    'parameters' => $sp->parameters,
-                    'roles' => $sp->roles,
-                ],
-            ];
-        });
-
-        return response()->json([
+        $response = response()->json([
             'success' => true,
-            'data' => [
-                'formations' => $formations,
-                'playerRoles' => $playerRoles,
-                'tacticalZones' => $tacticalZones,
-                'stylePresets' => $stylePresets,
-            ],
-        ]);
+            'data' => $this->loadMasterData(),
+        ])->header('Cache-Control', 'public, max-age=3600');
+
+        $response->setEtag(sha1((string) $response->getContent()));
+        $response->isNotModified($request);
+
+        return $response;
     }
 
     /**
-     * List all tactics for the authenticated caller (with optional incremental sync filter).
+     * List tactics for the authenticated caller with pagination and incremental sync filter.
      */
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'updated_after' => 'nullable|integer|min:0',
+            'per_page' => 'nullable|integer|min:1|max:100',
         ]);
 
         $query = $this->scopedTacticsQuery($request);
@@ -112,14 +48,20 @@ class TacticApiController extends Controller
             $query->where('updated_at', '>=', $date);
         }
 
-        $tactics = $query->latest('updated_at')->get()->map(function (SavedTactic $st) {
-            return $this->formatTactic($st);
-        });
+        $perPage = (int) ($validated['per_page'] ?? 50);
+        $paginator = $query->latest('updated_at')->paginate($perPage);
+        $tactics = $paginator->getCollection()->map(fn (SavedTactic $st) => $st->toBoardArray())->values();
 
         return response()->json([
             'success' => true,
             'count' => $tactics->count(),
             'data' => $tactics,
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
         ]);
     }
 
@@ -132,43 +74,18 @@ class TacticApiController extends Controller
             return $blocked;
         }
 
-        $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'note' => 'nullable|string|max:1000',
-            'formation' => 'required|string|max:50',
-            'players' => 'required|array',
-            'enemies' => 'nullable|array',
-            'assignedRoles' => 'nullable|array',
-            'activeStyleId' => 'nullable|string|max:100',
-            'annotations' => 'nullable|array',
-            'overlays' => 'nullable|array',
-            'scenarioLayers' => 'nullable|array',
-        ]);
+        $validated = $request->validate(SavedTactic::boardValidationRules());
 
-        $formationModel = Formation::where('code', $validated['formation'])->first();
-
-        $tactic = SavedTactic::create([
+        $tactic = new SavedTactic([
             'user_id' => $request->user()?->id,
-            'title' => $validated['title'],
-            'note' => $validated['note'] ?? null,
-            'formation_id' => $formationModel?->id,
-            'formation_code' => $validated['formation'],
-            'custom_positions' => [
-                'players' => $validated['players'],
-                'enemies' => $validated['enemies'] ?? [],
-            ],
-            'assigned_roles' => $validated['assignedRoles'] ?? [],
-            'active_style_id' => $validated['activeStyleId'] ?? null,
-            'annotations' => $validated['annotations'] ?? [],
-            'active_zones' => $validated['overlays'] ?? ['zone' => true, 'pass' => false],
-            'scenario_layers' => $validated['scenarioLayers'] ?? [],
             'is_public' => $request->user() === null,
         ]);
+        $tactic->fillBoardAttributes($validated)->save();
 
         return response()->json([
             'success' => true,
             'message' => 'Taktik berhasil disimpan.',
-            'data' => $this->formatTactic($tactic),
+            'data' => $tactic->toBoardArray(),
         ], 201);
     }
 
@@ -183,7 +100,7 @@ class TacticApiController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $this->formatTactic($savedTactic),
+            'data' => $savedTactic->toBoardArray(),
         ]);
     }
 
@@ -200,26 +117,14 @@ class TacticApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Forbidden.'], 403);
         }
 
-        $validated = $request->validate([
-            'title' => 'sometimes|required|string|max:255',
-            'note' => 'nullable|string|max:1000',
-            'formation' => 'sometimes|required|string|max:50',
-            'players' => 'sometimes|required|array',
-            'enemies' => 'nullable|array',
-            'assignedRoles' => 'nullable|array',
-            'activeStyleId' => 'nullable|string|max:100',
-            'annotations' => 'nullable|array',
-            'overlays' => 'nullable|array',
-            'scenarioLayers' => 'nullable|array',
-        ]);
+        $validated = $request->validate(SavedTactic::boardValidationRules(partial: true));
 
-        $this->applyTacticAttributes($savedTactic, $validated);
-        $savedTactic->save();
+        $savedTactic->fillBoardAttributes($validated)->save();
 
         return response()->json([
             'success' => true,
             'message' => 'Taktik berhasil diperbarui.',
-            'data' => $this->formatTactic($savedTactic),
+            'data' => $savedTactic->toBoardArray(),
         ]);
     }
 
@@ -277,6 +182,33 @@ class TacticApiController extends Controller
 
         DB::beginTransaction();
         try {
+            $formationCodes = collect($mutations)
+                ->pluck('payload.formation')
+                ->filter()
+                ->push('433')
+                ->unique()
+                ->all();
+            $formationsByCode = Formation::whereIn('code', $formationCodes)->pluck('id', 'code')->all();
+
+            $insertUuids = collect($mutations)
+                ->where('action', 'insert')
+                ->pluck('client_uuid')
+                ->unique()
+                ->all();
+            $tacticsByUuid = $insertUuids !== []
+                ? SavedTactic::whereIn('client_uuid', $insertUuids)->get()->keyBy('client_uuid')
+                : collect();
+
+            $targetIds = collect($mutations)
+                ->whereIn('action', ['update', 'delete'])
+                ->pluck('server_id')
+                ->filter()
+                ->unique()
+                ->all();
+            $tacticsById = $targetIds !== []
+                ? SavedTactic::whereIn('id', $targetIds)->get()->keyBy('id')
+                : collect();
+
             foreach ($mutations as $mutation) {
                 $action = $mutation['action'];
                 $clientUuid = $mutation['client_uuid'];
@@ -285,7 +217,7 @@ class TacticApiController extends Controller
                 $clientTs = (int) $mutation['timestamp'];
 
                 if ($action === 'insert') {
-                    $existing = SavedTactic::where('client_uuid', $clientUuid)->first();
+                    $existing = $tacticsByUuid->get($clientUuid);
                     if ($existing) {
                         $results[] = $this->canAccessTactic($request, $existing)
                             ? [
@@ -301,27 +233,26 @@ class TacticApiController extends Controller
                         continue;
                     }
 
-                    $formationCode = $payload['formation'] ?? '433';
-                    $formationModel = Formation::where('code', $formationCode)->first();
-
-                    $tactic = SavedTactic::create([
+                    $tactic = new SavedTactic([
                         'user_id' => $request->user()?->id,
                         'client_uuid' => $clientUuid,
-                        'title' => $payload['title'] ?? 'Untitled Tactic',
-                        'note' => $payload['note'] ?? null,
-                        'formation_id' => $formationModel?->id,
-                        'formation_code' => $formationCode,
-                        'custom_positions' => [
-                            'players' => $payload['players'] ?? [],
-                            'enemies' => $payload['enemies'] ?? [],
-                        ],
-                        'assigned_roles' => $payload['assignedRoles'] ?? [],
-                        'active_style_id' => $payload['activeStyleId'] ?? null,
-                        'annotations' => $payload['annotations'] ?? [],
-                        'active_zones' => $payload['overlays'] ?? ['zone' => true, 'pass' => false],
-                        'scenario_layers' => $payload['scenarioLayers'] ?? [],
                         'is_public' => $request->user() === null,
                     ]);
+                    $tactic->fillBoardAttributes([
+                        'title' => $payload['title'] ?? 'Untitled Tactic',
+                        'note' => $payload['note'] ?? null,
+                        'formation' => $payload['formation'] ?? '433',
+                        'players' => $payload['players'] ?? [],
+                        'enemies' => $payload['enemies'] ?? [],
+                        'assignedRoles' => $payload['assignedRoles'] ?? [],
+                        'activeStyleId' => $payload['activeStyleId'] ?? null,
+                        'annotations' => $payload['annotations'] ?? [],
+                        'overlays' => $payload['overlays'] ?? ['zone' => true, 'pass' => false],
+                        'scenarioLayers' => $payload['scenarioLayers'] ?? [],
+                    ], $formationsByCode)->save();
+
+                    $tacticsByUuid->put($clientUuid, $tactic);
+                    $tacticsById->put($tactic->id, $tactic);
 
                     $results[] = [
                         'client_uuid' => $clientUuid,
@@ -332,7 +263,7 @@ class TacticApiController extends Controller
                     continue;
                 }
 
-                $tactic = $serverId ? SavedTactic::find($serverId) : null;
+                $tactic = $serverId ? $tacticsById->get($serverId) : null;
                 if (! $tactic) {
                     $results[] = [
                         'client_uuid' => $clientUuid,
@@ -363,8 +294,7 @@ class TacticApiController extends Controller
                 }
 
                 if ($action === 'update') {
-                    $this->applyTacticAttributes($tactic, $payload);
-                    $tactic->save();
+                    $tactic->fillBoardAttributes($payload, $formationsByCode)->save();
 
                     $results[] = [
                         'client_uuid' => $clientUuid,
@@ -374,6 +304,7 @@ class TacticApiController extends Controller
                     ];
                 } elseif ($action === 'delete') {
                     $tactic->delete();
+                    $tacticsById->forget($serverId);
 
                     $results[] = [
                         'client_uuid' => $clientUuid,
@@ -443,74 +374,5 @@ class TacticApiController extends Controller
         $userId = $request->user()?->id;
 
         return $userId ? $tactic->user_id === $userId : $tactic->user_id === null;
-    }
-
-    /**
-     * Apply partial or full board attributes onto a SavedTactic instance.
-     */
-    private function applyTacticAttributes(SavedTactic $tactic, array $data): void
-    {
-        if (array_key_exists('formation', $data) && $data['formation'] !== null) {
-            $formationModel = Formation::where('code', $data['formation'])->first();
-            $tactic->formation_id = $formationModel?->id;
-            $tactic->formation_code = $data['formation'];
-        }
-
-        if (array_key_exists('title', $data) && $data['title'] !== null) {
-            $tactic->title = $data['title'];
-        }
-
-        if (array_key_exists('note', $data)) {
-            $tactic->note = $data['note'];
-        }
-
-        if (array_key_exists('players', $data) || array_key_exists('enemies', $data)) {
-            $tactic->custom_positions = [
-                'players' => $data['players'] ?? ($tactic->custom_positions['players'] ?? []),
-                'enemies' => $data['enemies'] ?? ($tactic->custom_positions['enemies'] ?? []),
-            ];
-        }
-
-        if (array_key_exists('assignedRoles', $data)) {
-            $tactic->assigned_roles = $data['assignedRoles'] ?? [];
-        }
-
-        if (array_key_exists('activeStyleId', $data)) {
-            $tactic->active_style_id = $data['activeStyleId'];
-        }
-
-        if (array_key_exists('annotations', $data)) {
-            $tactic->annotations = $data['annotations'] ?? [];
-        }
-
-        if (array_key_exists('overlays', $data)) {
-            $tactic->active_zones = $data['overlays'] ?? ['zone' => true, 'pass' => false];
-        }
-
-        if (array_key_exists('scenarioLayers', $data)) {
-            $tactic->scenario_layers = $data['scenarioLayers'] ?? [];
-        }
-    }
-
-    /**
-     * Helper to format consistent tactic JSON structure.
-     */
-    private function formatTactic(SavedTactic $st): array
-    {
-        return [
-            'id' => $st->id,
-            'name' => $st->title,
-            'note' => $st->note,
-            'formation' => $st->formation_code,
-            'players' => $st->custom_positions['players'] ?? $st->custom_positions ?? [],
-            'enemies' => $st->custom_positions['enemies'] ?? [],
-            'assignedRoles' => $st->assigned_roles ?? [],
-            'activeStyleId' => $st->active_style_id,
-            'annotations' => $st->annotations ?? [],
-            'overlays' => $st->active_zones ?? ['zone' => true, 'pass' => false],
-            'scenarioLayers' => $st->scenario_layers ?? [],
-            'savedAt' => $st->created_at?->getTimestampMs(),
-            'updatedAt' => $st->updated_at?->getTimestampMs(),
-        ];
     }
 }

@@ -2,7 +2,6 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { usePage } from '@inertiajs/react';
 import { FORMATIONS as STATIC_FORMATIONS, TC, TB, POS_LABEL, ICON_R_NORMAL, ICON_R_DRAG, ZBANDS, STYLE_PRESETS as STATIC_STYLE_PRESETS } from '../../data/tacticData';
 import { lighten } from '../../utils/helpers';
-import { usePitchZoom } from '../../hooks/usePitchZoom';
 import { useSimulation } from '../../hooks/useSimulation';
 import { useDragAndDrop } from '../../hooks/useDragAndDrop';
 import { useDrawing } from '../../hooks/useDrawing';
@@ -19,21 +18,23 @@ import PWAInstallModal from '../../components/modals/PWAInstallModal';
 
 const EMPTY_OBJECT = {};
 const EMPTY_ARRAY = [];
+const CW = 460;
+const CH = 580;
+const PX = 18;
+const PY = 14;
+const PW = CW - PX * 2;
+const PH = CH - PY * 2;
+const gx = (r) => PX + r * PW;
+const gy = (r) => PY + r * PH;
 
 export default function Index({
   formations = STATIC_FORMATIONS,
   playerRoles = EMPTY_OBJECT,
-  tacticalZones = EMPTY_ARRAY,
   stylePresets = STATIC_STYLE_PRESETS,
   savedTactics = EMPTY_ARRAY
 }) {
   const { features } = usePage().props;
   const aiAssistantEnabled = Boolean(features?.aiAssistant);
-
-  // Tactical Pitch Dimensions
-  const CW = 460, CH = 580, PX = 18, PY = 14, PW = CW - PX * 2, PH = CH - PY * 2;
-  const gx = useCallback((r) => PX + r * PW, [PW]);
-  const gy = useCallback((r) => PY + r * PH, [PH]);
 
   const [isLandscape, setIsLandscape] = useState(() => (typeof window !== 'undefined' ? window.matchMedia('(orientation: landscape)').matches : false));
   useEffect(() => {
@@ -88,17 +89,15 @@ export default function Index({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isBrowserOpen, setIsBrowserOpen] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
-  const [isTutorialOpen, setIsTutorialOpen] = useState(false);
+  const [isTutorialOpen, setIsTutorialOpen] = useState(() => (
+    typeof window !== 'undefined' && !localStorage.getItem('tacticbord_tutorial_seen')
+  ));
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const hasSeenTutorial = localStorage.getItem('tacticbord_tutorial_seen');
-      if (!hasSeenTutorial) {
-        setIsTutorialOpen(true);
-        localStorage.setItem('tacticbord_tutorial_seen', 'true');
-      }
+    if (typeof window !== 'undefined' && isTutorialOpen) {
+      localStorage.setItem('tacticbord_tutorial_seen', 'true');
     }
-  }, []);
+  }, [isTutorialOpen]);
 
   const showToast = useCallback((msg, col = '#0ea5e9') => {
     setToastData({ show: true, msg, col });
@@ -123,15 +122,26 @@ export default function Index({
 
   const [isHoldingReset, setIsHoldingReset] = useState(false);
   const [resetHoldProgress, setResetHoldProgress] = useState(0);
-  const { zoom, setZoom } = usePitchZoom(1);
-  const { roster, addPlayer, addPlayers, updatePlayer, deletePlayer } = useTeamRoster();
+  const [zoom, setZoom] = useState(1);
+  const { roster, addPlayer, addPlayers, deletePlayer } = useTeamRoster();
   const { drawTool, setDrawTool, drawColor, setDrawColor, drawingPaths, setDrawingPaths, clearDrawings, undoDrawing, handleDrawStart, handleDrawMove, handleDrawEnd, redrawDrawings } = useDrawing();
-  const scenario = useScenario(players, setPlayers, drawingPaths, setDrawingPaths, () => renderPitch());
+  const startLoopRef = useRef(null);
+  const renderPitchRef = useRef(null);
+  const { phase, triggerPhase: simTrigger, stopSim, startLoop, animRef, trajectories } = useSimulation(
+    players, setPlayers, enemies, setEnemies, assignedRoles, activeStyleId, simSpd, () => renderPitchRef.current?.(), curFId
+  );
+  useEffect(() => { startLoopRef.current = startLoop; }, [startLoop]);
 
-  const { dragRef, onDown: dragDown, onMove: dragMove, onUp: dragUp } = useDragAndDrop(
+  // Keep a ref so renderPitch always reads the latest trajectories without stale closure
+  const trajRef = useRef({});
+  useEffect(() => { trajRef.current = trajectories; }, [trajectories]);
+
+  const scenario = useScenario(players, setPlayers, drawingPaths, setDrawingPaths, () => renderPitchRef.current?.());
+
+  const { dragRef, dragUi, onDown: dragDown, onMove: dragMove, onUp: dragUp } = useDragAndDrop(
     players, setPlayers, assignedRoles, setAssignedRoles, setSelectedPlayer, setPendingRole,
-    () => animRef?.current?.startLoop?.(),
-    () => renderPitch(),
+    () => startLoopRef.current?.(),
+    () => renderPitchRef.current?.(),
     PX, PY, PW, PH
   );
 
@@ -312,15 +322,9 @@ export default function Index({
     });
     ctx.restore();
   // trajRef is a ref so no need to include in dependency array — it's always current
-  }, [players, enemies, assignedRoles, overlays, dragRef, isLandscape]);
+  }, [players, assignedRoles, overlays, dragRef, isLandscape]);
 
-  const { phase, triggerPhase: simTrigger, stopSim, startLoop, animRef, trajectories } = useSimulation(
-    players, setPlayers, enemies, setEnemies, assignedRoles, activeStyleId, simSpd, renderPitch, curFId, setAssignedRoles
-  );
-
-  // Keep a ref so renderPitch always reads the latest trajectories without stale closure
-  const trajRef = useRef({});
-  useEffect(() => { trajRef.current = trajectories; }, [trajectories]);
+  useEffect(() => { renderPitchRef.current = renderPitch; }, [renderPitch]);
 
   const {
     isAIChatOpen, setIsAIChatOpen, chatHistory, chatInput, setChatInput, chatBusy, sendChatMessage
@@ -331,8 +335,8 @@ export default function Index({
     allSaves, saveTacticToStorage, loadTacticFromStorage, deleteSaveFromStorage
   } = useTacticStorage({
     curFId, setCurFId, players, setPlayers, enemies, setEnemies, assignedRoles, setAssignedRoles,
-    activeStyleId, setActiveStyleId, overlays, setOverlays, stopSim, showToast, scenario,
-    serverTactics: savedTactics
+    activeStyleId, setActiveStyleId, overlays, setOverlays, drawingPaths, setDrawingPaths,
+    stopSim, showToast, scenario, serverTactics: savedTactics
   });
 
   const onDown = (mx, my) => dragDown(mx, my, () => { if (animRef.current) animRef.current.running = false; });
@@ -375,9 +379,11 @@ export default function Index({
   };
 
   const startHoldReset = () => {
-    setIsHoldingReset(true); resetHoldRef.current.start = Date.now();
-    const tick = () => {
-      const pct = Math.min(100, ((Date.now() - resetHoldRef.current.start) / 1000) * 100);
+    setIsHoldingReset(true);
+    resetHoldRef.current.start = null;
+    const tick = (ts) => {
+      resetHoldRef.current.start ??= ts;
+      const pct = Math.min(100, ((ts - resetHoldRef.current.start) / 1000) * 100);
       setResetHoldProgress(pct);
       if (pct >= 100) { doFullReset(); cancelHoldReset(); return; }
       resetHoldRef.current.raf = requestAnimationFrame(tick);
@@ -397,16 +403,16 @@ export default function Index({
         onInstallClick={promptInstall}
         isInstalled={isInstalled}
         isOnline={isOnline}
+        stylePresets={activePresets}
       />
       <PitchCanvas
         zoom={zoom} mcRef={mcRef} drawcRef={drawcRef} trashRef={trashRef}
-        drawTool={drawTool} dragId={dragRef.current?.id} overTrash={dragRef.current?.overTrash}
+        drawTool={drawTool} dragId={dragUi.id} overTrash={dragUi.overTrash}
         isLandscape={isLandscape} getPointerCoords={getPointerCoords} onDown={onDown} onMove={onMove} onUp={onUp}
         onDrawStart={handleDrawStart} onDrawMove={handleDrawMove} onDrawEnd={handleDrawEnd}
-        curFId={curFId}
         phase={phase} triggerPhase={(ph) => simTrigger(ph, gx, gy)} simSpd={simSpd} setSimSpd={setSimSpd}
         overlays={overlays} setOverlays={setOverlays} setZoom={setZoom}
-        roster={roster} addPlayer={addPlayer} addPlayers={addPlayers} updatePlayer={updatePlayer} deletePlayer={deletePlayer}
+        roster={roster} addPlayer={addPlayer} addPlayers={addPlayers} deletePlayer={deletePlayer}
         scenario={scenario}
         setIsBrowserOpen={setIsBrowserOpen} setIsSaveOpen={setIsSaveOpen} setIsLoadOpen={setIsLoadOpen}
         renderPitch={renderPitch}
@@ -427,8 +433,8 @@ export default function Index({
         selectedPlayer={selectedPlayer} setSelectedPlayer={setSelectedPlayer}
         pendingRole={pendingRole} setPendingRole={setPendingRole} setAssignedRoles={setAssignedRoles}
         isStyleModalOpen={isStyleModalOpen} setIsStyleModalOpen={setIsStyleModalOpen}
-        applyStyle={applyStyle} activeStyleId={activeStyleId}
-        isBrowserOpen={isBrowserOpen} setIsBrowserOpen={setIsBrowserOpen}
+        applyStyle={applyStyle} activeStyleId={activeStyleId} stylePresets={activePresets}
+        isBrowserOpen={isBrowserOpen} setIsBrowserOpen={setIsBrowserOpen} playerRoles={playerRoles}
         isSaveOpen={isSaveOpen} setIsSaveOpen={setIsSaveOpen}
         saveName={saveName} setSaveName={setSaveName}
         saveNote={saveNote} setSaveNote={setSaveNote}
@@ -442,7 +448,7 @@ export default function Index({
         chatBusy={chatBusy} sendChatMessage={sendChatMessage}
         isResetConfirmOpen={isResetConfirmOpen} setIsResetConfirmOpen={setIsResetConfirmOpen}
         doFullReset={doFullReset}
-        roster={roster} players={players} setPlayers={setPlayers}
+        roster={roster} setPlayers={setPlayers}
         aiAssistantEnabled={aiAssistantEnabled}
       />
       <PWAInstallModal

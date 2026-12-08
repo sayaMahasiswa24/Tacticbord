@@ -10,9 +10,9 @@ import TutorialModal from './TutorialModal';
 
 const AllModals = ({
   selectedPlayer, setSelectedPlayer, pendingRole, setPendingRole, setAssignedRoles,
-  roster, players, setPlayers,
-  isStyleModalOpen, setIsStyleModalOpen, applyStyle, activeStyleId,
-  isBrowserOpen, setIsBrowserOpen,
+  roster, setPlayers,
+  isStyleModalOpen, setIsStyleModalOpen, applyStyle, activeStyleId, stylePresets,
+  isBrowserOpen, setIsBrowserOpen, playerRoles,
   isSaveOpen, setIsSaveOpen, saveName, setSaveName, saveNote, setSaveNote, saveTacticToStorage,
   isLoadOpen, setIsLoadOpen, loadTacticFromStorage, deleteSaveFromStorage, allSaves = [],
   isAIChatOpen, setIsAIChatOpen, chatHistory, chatInput, setChatInput, chatBusy, sendChatMessage,
@@ -23,13 +23,13 @@ const AllModals = ({
   return (
     <>
       <RoleAssignModal
+        key={selectedPlayer?.id ?? 'closed'}
         selectedPlayer={selectedPlayer}
         setSelectedPlayer={setSelectedPlayer}
         pendingRole={pendingRole}
         setPendingRole={setPendingRole}
         setAssignedRoles={setAssignedRoles}
         roster={roster}
-        players={players}
         setPlayers={setPlayers}
       />
       <StyleModal
@@ -37,10 +37,12 @@ const AllModals = ({
         setIsStyleModalOpen={setIsStyleModalOpen}
         applyStyle={applyStyle}
         activeStyleId={activeStyleId}
+        stylePresets={stylePresets}
       />
       <RoleBrowserModal
         isBrowserOpen={isBrowserOpen}
         setIsBrowserOpen={setIsBrowserOpen}
+        playerRoles={playerRoles}
       />
       <SaveTacticModal
         isSaveOpen={isSaveOpen}

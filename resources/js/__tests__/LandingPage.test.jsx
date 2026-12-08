@@ -14,8 +14,9 @@ vi.mock('@inertiajs/react', () => ({
 describe('LandingPage (LandingIndex)', () => {
   it('renders hero headline matching Figma design', () => {
     render(<LandingIndex />);
-    expect(screen.getByText(/Think Tactics\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Build Your Game\./i)).toBeInTheDocument();
+    const heroHeading = screen.getByRole('heading', { level: 1 });
+    expect(heroHeading).toHaveTextContent(/Think Tactics\./i);
+    expect(heroHeading).toHaveTextContent(/Build Your Game\./i);
   });
 
   it('renders primary CTA buttons linking to /board', () => {

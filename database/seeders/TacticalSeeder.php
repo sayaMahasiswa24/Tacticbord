@@ -2,11 +2,13 @@
 
 namespace Database\Seeders;
 
+use App\Http\Controllers\Controller;
 use App\Models\Formation;
 use App\Models\PlayerRole;
 use App\Models\StylePreset;
 use App\Models\TacticalZone;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 
 class TacticalSeeder extends Seeder
@@ -20,6 +22,7 @@ class TacticalSeeder extends Seeder
         $this->seedPlayerRoles();
         $this->seedTacticalZones();
         $this->seedStylePresets();
+        Cache::forget(Controller::MASTER_DATA_CACHE_KEY);
     }
 
     protected function seedFormations(): void

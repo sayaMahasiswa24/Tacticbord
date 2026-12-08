@@ -5,6 +5,9 @@ import Index from '../Pages/TacticalBoard/Index';
 
 // Mock @inertiajs/react
 vi.mock('@inertiajs/react', () => ({
+  Link: ({ href, children, ...props }) => (
+    <a href={href} {...props}>{children}</a>
+  ),
   usePage: vi.fn(() => ({
     props: {
       features: {

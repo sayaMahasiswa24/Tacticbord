@@ -1,0 +1,165 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import {
+  getRole,
+  detectPosType,
+  computePlayerTarget,
+  ease,
+} from '../utils/helpers';
+import {
+  getCounterFormation,
+  getAdaptiveEnemy,
+} from '../utils/matchupEngine';
+import {
+  getLocalTactics,
+  saveLocalTactic,
+  deleteLocalTactic,
+  importTacticJSON,
+} from '../utils/localTacticsStorage';
+import { FORMATIONS, STYLE_PRESETS } from '../data/tacticData';
+
+describe('Tactical Engine - helpers.js', () => {
+  it('resolves valid role ids via O(1) lookup and returns null for unknown ids', () => {
+    const sk = getRole('sweeper_keeper');
+    expect(sk).not.toBeNull();
+    expect(sk.posType).toBe('GK');
+
+    expect(getRole('non_existent_role')).toBeNull();
+    expect(getRole(null)).toBeNull();
+  });
+
+  it('detects position type and pitch side from normalized coordinates', () => {
+    expect(detectPosType(0.1, 0.1, 'GK')).toEqual({ posType: 'GK', side: 'center' });
+    expect(detectPosType(0.15, 0.2, 'CF')).toEqual({ posType: 'W', side: 'left' });
+    expect(detectPosType(0.85, 0.2, 'CF')).toEqual({ posType: 'W', side: 'right' });
+    expect(detectPosType(0.5, 0.2, 'CF')).toEqual({ posType: 'CF', side: 'center' });
+    expect(detectPosType(0.5, 0.35, 'CM')).toEqual({ posType: 'AM', side: 'center' });
+    expect(detectPosType(0.5, 0.5, 'CM')).toEqual({ posType: 'CM', side: 'center' });
+    expect(detectPosType(0.15, 0.65, 'DM')).toEqual({ posType: 'WB', side: 'left' });
+    expect(detectPosType(0.5, 0.65, 'CM')).toEqual({ posType: 'DM', side: 'center' });
+    expect(detectPosType(0.15, 0.8, 'CB')).toEqual({ posType: 'FB', side: 'left' });
+    expect(detectPosType(0.5, 0.92, 'FB')).toEqual({ posType: 'CB', side: 'center' });
+  });
+
+  it('computes GK targets and applies depth style modifiers', () => {
+    const gk = { id: 0, posType: 'GK', side: 'center', x: 0.5, y: 0.91 };
+    const noRoleTarget = computePlayerTarget(gk, null, 'possession', null);
+    expect(noRoleTarget.x).toBe(0.5);
+    expect(noRoleTarget.y).toBeCloseTo(0.91, 5);
+
+    const sk = getRole('sweeper_keeper');
+    const skPossession = computePlayerTarget(gk, sk, 'possession', STYLE_PRESETS.gegenpressing.modifiers);
+    const skTransNeg = computePlayerTarget(gk, sk, 'transition_neg', null);
+    expect(skPossession.y).toBeLessThan(0.9);
+    expect(skTransNeg.y).toBeCloseTo(0.9, 5);
+  });
+
+  it('computes outfield phase targets for both mapped roles and fallback role traits', () => {
+    const cmPlayer = { id: 6, posType: 'CM', side: 'left', x: 0.32, y: 0.52 };
+    const mappedTarget = computePlayerTarget(
+      cmPlayer,
+      getRole('regista'),
+      'possession',
+      { widthMult: 0.85, depthMult: 1.0, tempoMult: 0.5 }
+    );
+    expect(mappedTarget.x).toBeGreaterThan(0);
+    expect(mappedTarget.x).toBeLessThan(1);
+    expect(mappedTarget.duration).toBeGreaterThan(0);
+
+    const customRole = {
+      id: 'custom_synthetic_cm',
+      posType: 'CM',
+      width: 0.4,
+      depth: 0.6,
+      dropsDeep: true,
+      overlap: 'none',
+      pressing: 'immediate',
+      fillsSpace: false,
+    };
+    const possessionFallback = computePlayerTarget(cmPlayer, customRole, 'possession', null);
+    const defenseFallback = computePlayerTarget(cmPlayer, customRole, 'defense', null);
+    const transNegFallback = computePlayerTarget(cmPlayer, customRole, 'transition_neg', { pressBoost: 0.1 });
+
+    expect(possessionFallback.y).toBeGreaterThan(0.5);
+    expect(defenseFallback.y).toBeGreaterThan(possessionFallback.y);
+    expect(transNegFallback.y).toBeLessThan(defenseFallback.y);
+  });
+
+  it('clamps easing helper curves cleanly at boundaries', () => {
+    expect(ease(-1, 'linear')).toBe(0);
+    expect(ease(0.5, 'linear')).toBe(0.5);
+    expect(ease(2, 'ease-out')).toBe(1);
+  });
+});
+
+describe('Tactical Engine - matchupEngine.js', () => {
+  it('maps counter formations with a safe 442 fallback', () => {
+    expect(getCounterFormation('433')).toBe('4231');
+    expect(getCounterFormation('unknown_formation')).toBe('442');
+  });
+
+  it('mirrors opponent formation and adapts counter roles', () => {
+    const userAssignedRoles = {
+      9: 'advanced_forward',
+      8: 'inside_forward',
+      10: 'winger',
+    };
+
+    const { enemyPlayers, enemyRoles } = getAdaptiveEnemy('433', userAssignedRoles, FORMATIONS);
+    expect(enemyPlayers).toHaveLength(11);
+    expect(enemyPlayers[0].id).toBe('e_0');
+    expect(enemyPlayers[0].x).toBeCloseTo(1 - FORMATIONS['4231'].players[0].x, 5);
+    expect(enemyPlayers[0].y).toBeCloseTo(1 - FORMATIONS['4231'].players[0].y, 5);
+
+    const cbPlayers = enemyPlayers.filter(p => p.posType === 'CB');
+    expect(enemyRoles[cbPlayers[0].id]).toBe('no_nonsense_centre_back');
+
+    const fbPlayers = enemyPlayers.filter(p => p.posType === 'FB');
+    expect(enemyRoles[fbPlayers[0].id]).toBe('no_nonsense_full_back');
+  });
+
+  it('returns empty arrays when counter formation is missing', () => {
+    expect(getAdaptiveEnemy('433', {}, {})).toEqual({
+      enemyPlayers: [],
+      enemyRoles: {},
+    });
+  });
+});
+
+describe('Tactical Engine - localTacticsStorage.js', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('saves, updates in place, and deletes local tactics', () => {
+    const created = saveLocalTactic({ title: 'High Press 433', formation: '433' });
+    expect(created).toBeTruthy();
+    expect(created.name).toBe('High Press 433');
+    expect(getLocalTactics()).toHaveLength(1);
+
+    const updated = saveLocalTactic({ ...created, title: 'Updated Press' });
+    expect(updated.id).toBe(created.id);
+    expect(getLocalTactics()).toHaveLength(1);
+    expect(getLocalTactics()[0].name).toBe('Updated Press');
+
+    expect(deleteLocalTactic(created.id)).toBe(true);
+    expect(getLocalTactics()).toEqual([]);
+  });
+
+  it('imports valid tactic JSON files and rejects malformed ones', async () => {
+    const validFile = new File(
+      [JSON.stringify({ title: 'Imported 352', formation: '352', players: [] })],
+      'tactic.json',
+      { type: 'application/json' }
+    );
+    const parsed = await importTacticJSON(validFile);
+    expect(parsed.formation).toBe('352');
+
+    const invalidFile = new File(
+      [JSON.stringify({ foo: 'bar' })],
+      'invalid.json',
+      { type: 'application/json' }
+    );
+    await expect(importTacticJSON(invalidFile)).rejects.toThrow('Invalid tactical file structure');
+    await expect(importTacticJSON(null)).rejects.toThrow('No file provided');
+  });
+});

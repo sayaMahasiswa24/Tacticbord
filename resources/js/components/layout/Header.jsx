@@ -5,8 +5,9 @@ import { STYLE_PRESETS } from '../../data/tacticData';
 const Header = ({
     curFId, changeFormation, activeStyleId, setIsStyleModalOpen, clearStyle,
     isSettingsOpen, setIsSettingsOpen, setIsAIChatOpen, aiAssistantEnabled = false,
-    onInstallClick, isInstalled = false, isOnline = true
+    onInstallClick, isInstalled = false, isOnline = true, stylePresets = STYLE_PRESETS
 }) => {
+    const activePreset = activeStyleId ? stylePresets[activeStyleId] : null;
     return (
         <header className="header">
             <Link href="/" className="logo" title="Kembali ke Beranda" style={{ textDecoration: 'none', color: 'inherit' }}>
@@ -22,8 +23,8 @@ const Header = ({
                 </select>
                 <button className="hbtn style-trigger-btn" onClick={() => setIsStyleModalOpen(true)}>
                     <i className="ti ti-chess-queen"></i>
-                    {activeStyleId && STYLE_PRESETS[activeStyleId] ? (
-                        <span>{STYLE_PRESETS[activeStyleId].emoji} {STYLE_PRESETS[activeStyleId].name}</span>
+                    {activePreset ? (
+                        <span>{activePreset.emoji} {activePreset.name}</span>
                     ) : (
                         <span>Gaya Bermain</span>
                     )}

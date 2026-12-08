@@ -3,9 +3,7 @@ import React from 'react';
 const LoadTacticModal = ({ isLoadOpen, setIsLoadOpen, loadTacticFromStorage, deleteSaveFromStorage, allSaves = [] }) => {
   if (!isLoadOpen) return null;
 
-  const saves = (allSaves && allSaves.length > 0)
-    ? allSaves
-    : JSON.parse(localStorage.getItem('tacticbord_v2') || '[]');
+  const saves = allSaves || [];
 
   return (
     <div className="overlay open" onClick={(e) => { if (e.target === e.currentTarget) setIsLoadOpen(false); }}>

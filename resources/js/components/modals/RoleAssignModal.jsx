@@ -3,16 +3,9 @@ import { TC, POS_LABEL } from '../../data/tacticData';
 import { rolesForPlayer } from '../../utils/helpers';
 import { ROLE_EXAMPLES } from '../../data/examples';
 
-const RoleAssignModal = ({ selectedPlayer, setSelectedPlayer, pendingRole, setPendingRole, setAssignedRoles, roster, players, setPlayers }) => {
+const RoleAssignModal = ({ selectedPlayer, setSelectedPlayer, pendingRole, setPendingRole, setAssignedRoles, roster, setPlayers }) => {
   const [pendingPlayerId, setPendingPlayerId] = useState(() => selectedPlayer?.rosterPlayerId || null);
   const [step, setStep] = useState(1);
-
-  React.useEffect(() => {
-    if (selectedPlayer) {
-      setPendingPlayerId(selectedPlayer.rosterPlayerId || null);
-      setStep(1);
-    }
-  }, [selectedPlayer]);
 
   if (!selectedPlayer) return null;
 

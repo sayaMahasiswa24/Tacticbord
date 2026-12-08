@@ -1,4 +1,5 @@
-import { ROLE_MASTER } from '../data/tacticData';
+import { getRole } from './helpers';
+
 const COUNTER_FORMATION_MAP = {
   '433': '4231',
   '442': '352',
@@ -8,20 +9,21 @@ const COUNTER_FORMATION_MAP = {
   '4132': '352',
   '541': '343'
 };
+
 const COUNTER_ROLE_MAP = {
   'goalkeeper': 'goalkeeper',
   'sweeper_keeper': 'sweeper_keeper',
-  'central_defender': 'trequartista', 
-  'ball_playing_defender': 'pressing_forward', 
-  'no_nonsense_centre_back': 'false_nine', 
-  'libero': 'advanced_forward', 
-  'wide_centre_back': 'inside_forward', 
-  'full_back': 'winger', 
+  'central_defender': 'trequartista',
+  'ball_playing_defender': 'pressing_forward',
+  'no_nonsense_centre_back': 'false_nine',
+  'libero': 'advanced_forward',
+  'wide_centre_back': 'inside_forward',
+  'full_back': 'winger',
   'wing_back': 'winger',
-  'no_nonsense_full_back': 'raumdeuter', 
-  'complete_wing_back': 'defensive_winger', 
-  'inverted_wing_back': 'winger', 
-  'inverted_full_back': 'winger', 
+  'no_nonsense_full_back': 'raumdeuter',
+  'complete_wing_back': 'defensive_winger',
+  'inverted_wing_back': 'winger',
+  'inverted_full_back': 'winger',
   'defensive_midfielder': 'advanced_playmaker',
   'deep_lying_playmaker': 'box_to_box_midfielder',
   'anchor': 'shadow_striker',
@@ -55,6 +57,7 @@ const COUNTER_ROLE_MAP = {
   'carrilero': 'mezzala',
   'segundo_volante': 'central_midfielder'
 };
+
 const DEFAULT_ROLES_PER_POS = {
   'GK': 'goalkeeper',
   'CB': 'central_defender',
@@ -66,9 +69,11 @@ const DEFAULT_ROLES_PER_POS = {
   'AM': 'attacking_midfielder',
   'CF': 'advanced_forward'
 };
+
 export function getCounterFormation(userFId) {
-  return COUNTER_FORMATION_MAP[userFId] || '442'; 
+  return COUNTER_FORMATION_MAP[userFId] || '442';
 }
+
 export function getAdaptiveEnemy(userFId, userAssignedRoles, FORMATIONS) {
   const enemyFId = getCounterFormation(userFId);
   const enemyFormation = FORMATIONS[enemyFId];
@@ -76,40 +81,38 @@ export function getAdaptiveEnemy(userFId, userAssignedRoles, FORMATIONS) {
   const enemyPlayers = enemyFormation.players.map(p => ({
     ...p,
     id: `e_${p.id}`,
-    x: 1 - p.x, 
-    y: 1 - p.y  
+    x: 1 - p.x,
+    y: 1 - p.y
   }));
   const enemyRoles = {};
-  const userRolesList = Object.values(userAssignedRoles).map(roleId => ROLE_MASTER.find(r => r.id === roleId)).filter(Boolean);
+  const userRolesList = Object.values(userAssignedRoles).map(getRole).filter(Boolean);
+  const possibleUserPosTargets = {
+    'CB': ['CF', 'AM'],
+    'FB': ['W'],
+    'WB': ['W'],
+    'DM': ['AM', 'CF'],
+    'CM': ['CM', 'DM'],
+    'W': ['FB', 'WB'],
+    'AM': ['DM', 'CM'],
+    'CF': ['CB', 'FB'],
+    'GK': ['CF']
+  };
+
   enemyPlayers.forEach(ep => {
     let matchedRole = null;
-    const possibleUserPosTargets = {
-      'CB': ['CF', 'AM'],
-      'FB': ['W'],
-      'WB': ['W'],
-      'DM': ['AM', 'CF'],
-      'CM': ['CM', 'DM'],
-      'W': ['FB', 'WB'],
-      'AM': ['DM', 'CM'],
-      'CF': ['CB', 'FB'],
-      'GK': ['CF']
-    };
     const targets = possibleUserPosTargets[ep.posType] || [];
     for (const targetPos of targets) {
       const userTargetRoleObj = userRolesList.find(r => r.posType === targetPos);
       if (userTargetRoleObj) {
         const counterRoleId = COUNTER_ROLE_MAP[userTargetRoleObj.id];
-        const counterRoleObj = ROLE_MASTER.find(r => r.id === counterRoleId);
+        const counterRoleObj = getRole(counterRoleId);
         if (counterRoleObj && counterRoleObj.posType === ep.posType) {
           matchedRole = counterRoleId;
           break;
         }
       }
     }
-    if (!matchedRole) {
-      matchedRole = DEFAULT_ROLES_PER_POS[ep.posType];
-    }
-    enemyRoles[ep.id] = matchedRole;
+    enemyRoles[ep.id] = matchedRole || DEFAULT_ROLES_PER_POS[ep.posType];
   });
   return { enemyPlayers, enemyRoles };
 }
