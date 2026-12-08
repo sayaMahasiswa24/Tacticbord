@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'tactic_api' => [
+        'token' => env('TACTIC_API_TOKEN'),
+    ],
+
 ];

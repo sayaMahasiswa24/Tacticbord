@@ -12,6 +12,7 @@ class SavedTactic extends Model
 
     protected $fillable = [
         'user_id',
+        'client_uuid',
         'title',
         'note',
         'formation_id',
