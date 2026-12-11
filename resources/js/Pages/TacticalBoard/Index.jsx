@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { FORMATIONS as STATIC_FORMATIONS, TC, TB, POS_LABEL, ICON_R_NORMAL, ICON_R_DRAG, ZBANDS, STYLE_PRESETS as STATIC_STYLE_PRESETS } from '../../data/tacticData';
 import { lighten } from '../../utils/helpers';
 import { useSimulation } from '../../hooks/useSimulation';
@@ -313,8 +313,8 @@ export default function Index({
         ctx.fillStyle = overTrash && isD ? '#dc2626' : (isD ? lighten(col) : col);
         ctx.fill(); ctx.strokeStyle = bdr; ctx.lineWidth = isD ? 2.6 : 2.2; ctx.stroke();
       } else {
-        ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 3]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 3]); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.font = '800 11.5px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = roleId ? '#ffffff' : 'rgba(255,255,255,.7)'; 
@@ -394,6 +394,7 @@ export default function Index({
 
   return (
     <div className="app-container">
+      <Head title="Papan Taktik" />
       <Header
         curFId={curFId} changeFormation={changeFormation} activeStyleId={activeStyleId} setIsStyleModalOpen={setIsStyleModalOpen}
         clearStyle={() => { setActiveStyleId(null); showToast('Gaya bermain dilepas', '#6b7280'); }}

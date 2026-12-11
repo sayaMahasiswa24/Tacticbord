@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\TacticApiController;
+use App\Http\Controllers\HealthCheckController;
 use App\Http\Middleware\AuthenticateTacticApi;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\Route;
 | and tablet clients as well as the offline-to-online sync engine.
 |
 */
+
+Route::get('/health', HealthCheckController::class)->name('health');
 
 Route::prefix('v1')->group(function () {
     // 1. Master Data for Native Client Bootstrap (public static reference data)

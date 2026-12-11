@@ -8,7 +8,7 @@ export default function LandingIndex() {
     const { isInstallable, isInstalled, isIOS, showInstallGuide, setShowInstallGuide, promptInstall } = usePWAInstall();
     return (
         <div className="landing-wrapper">
-            <Head title="Think Tactics. Build Your Game. - Papan Taktik Sepak Bola Modern" />
+            <Head title="Think Tactics. Build Your Game. - Modern Football Tactical Board" />
 
             {/* ── HEADER / NAVIGATION ── */}
             <header className="landing-nav">
@@ -22,7 +22,7 @@ export default function LandingIndex() {
                         <a href="#features" className="landing-menu-link">Features</a>
                         <a href="#how-it-works" className="landing-menu-link">How it works</a>
                         <a href="#for-coaches" className="landing-menu-link">For coaches</a>
-                        <a href="#about" className="landing-menu-link">buy app</a>
+                        <a href="#about" className="landing-menu-link">Offline App</a>
                     </nav>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -30,10 +30,10 @@ export default function LandingIndex() {
                             onClick={promptInstall}
                             className="landing-btn-install-nav"
                             id="btn-install-app-nav"
-                            title="Unduh / Pasang TacticBoard agar bisa dibuka offline"
+                            title="Install TacticBoard for offline use"
                         >
                             <i className={isInstalled ? "ti ti-device-mobile-check" : "ti ti-download"}></i>
-                            <span>{isInstalled ? "Aplikasi Terpasang" : "Unduh / Install App"}</span>
+                            <span>{isInstalled ? "App Installed" : "Install App"}</span>
                         </button>
 
                         <Link href="/board" className="landing-btn-primary" id="btn-open-trial-top">
@@ -72,7 +72,7 @@ export default function LandingIndex() {
                             id="btn-install-hero"
                         >
                             <i className={isInstalled ? "ti ti-device-mobile-check" : "ti ti-download"}></i>
-                            <span>{isInstalled ? "Aplikasi Sudah Terpasang" : "Unduh / Pasang Offline"}</span>
+                            <span>{isInstalled ? "App Already Installed" : "Install Offline"}</span>
                         </button>
 
                         <a href="#features" className="landing-hero-btn-secondary" id="btn-explore-workspace">
@@ -252,8 +252,8 @@ export default function LandingIndex() {
                         when inspiration hits.
                     </h2>
                     <p className="landing-section-desc">
-                        TacticBoard dapat dipasang langsung ke perangkat Anda (Windows, Mac, Android, iOS) tanpa perlu instalasi rumit.
-                        Setelah dipasang, semua formasi, simulasi gerakan, dan coretan taktik dapat dibuka dan digunakan secara <strong>100% offline tanpa kuota internet</strong>.
+                        Install TacticBoard directly on Windows, Mac, Android, or iOS without complex setup.
+                        Once installed, every formation, movement simulation, and tactical drawing works <strong>100% offline without internet</strong>.
                     </p>
 
                     <div style={{ margin: '24px 0' }}>
@@ -263,7 +263,7 @@ export default function LandingIndex() {
                             id="btn-install-pwa-section"
                         >
                             <i className={isInstalled ? "ti ti-device-mobile-check" : "ti ti-download"} style={{ fontSize: '1.25rem' }}></i>
-                            <span>{isInstalled ? "✓ Aplikasi Sudah Terpasang di Perangkat" : "Unduh & Pasang Sekarang (Offline Ready)"}</span>
+                            <span>{isInstalled ? "✓ App Already Installed" : "Install App Now (Offline Ready)"}</span>
                         </button>
                     </div>
 
@@ -278,7 +278,7 @@ export default function LandingIndex() {
                         </li>
                         <li className="landing-pwa-check-item">
                             <span className="landing-check-icon">✓</span>
-                            <span>Offline support planned for saved work (100% offline ready di lapangan)</span>
+                            <span>Offline support for saved work (100% offline ready on the pitch)</span>
                         </li>
                     </ul>
                 </div>
@@ -323,7 +323,7 @@ export default function LandingIndex() {
                             <li><a href="#hero" className="landing-footer-link">Product</a></li>
                             <li><a href="#features" className="landing-footer-link">Features</a></li>
                             <li><Link href="/board" className="landing-footer-link">Tactical Board</Link></li>
-                            <li><button onClick={promptInstall} className="landing-footer-link" style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }}>Unduh App (Offline)</button></li>
+                            <li><button onClick={promptInstall} className="landing-footer-link" style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', cursor: 'pointer' }}>Install Offline App</button></li>
                         </ul>
                     </div>
 

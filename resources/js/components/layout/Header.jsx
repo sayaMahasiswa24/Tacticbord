@@ -11,11 +11,18 @@ const Header = ({
     return (
         <header className="header">
             <Link href="/" className="logo" title="Kembali ke Beranda" style={{ textDecoration: 'none', color: 'inherit' }}>
-                <img src="/logo.png" alt="TacticBoard" style={{ height: '40px', objectFit: 'contain' }} />
+                <img src="/logo.png" alt="TacticBoard" className="logo-img" />
                 <div className="logo-text">TacticBoard</div>
             </Link>
             <div className="header-mid">
-                <select value={curFId} onChange={(e) => changeFormation(e.target.value)} className="fsel">
+                <select
+                    id="formation-select"
+                    name="formation"
+                    aria-label="Pilih formasi"
+                    value={curFId}
+                    onChange={(e) => changeFormation(e.target.value)}
+                    className="fsel"
+                >
                     <option value="433">4-3-3</option><option value="442">4-4-2</option>
                     <option value="4231">4-2-3-1</option><option value="4132">4-1-3-2 Diamond</option>
                     <option value="352">3-5-2</option><option value="343">3-4-3</option>
@@ -40,18 +47,6 @@ const Header = ({
                 {!isOnline && (
                     <div
                         className="offline-badge"
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            background: 'rgba(245, 158, 11, 0.15)',
-                            border: '1px solid rgba(245, 158, 11, 0.3)',
-                            color: '#fbbf24',
-                            fontSize: '0.75rem',
-                            fontWeight: 600,
-                            padding: '4px 8px',
-                            borderRadius: '6px'
-                        }}
                         title="Mode Offline: Taktik disimpan secara lokal"
                     >
                         <i className="ti ti-wifi-off"></i>
@@ -64,20 +59,8 @@ const Header = ({
                     <button
                         className="hbtn install-pwa-btn"
                         onClick={onInstallClick}
+                        aria-label="Unduh App"
                         title="Unduh / Pasang TacticBoard agar bisa dibuka offline"
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            background: 'rgba(14, 165, 233, 0.12)',
-                            border: '1px solid rgba(14, 165, 233, 0.25)',
-                            color: '#38bdf8',
-                            padding: '5px 10px',
-                            borderRadius: '8px',
-                            fontSize: '0.82rem',
-                            fontWeight: 600,
-                            cursor: 'pointer'
-                        }}
                     >
                         <i className="ti ti-download"></i>
                         <span className="install-pwa-label">Unduh App</span>
