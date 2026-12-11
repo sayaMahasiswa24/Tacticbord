@@ -6,6 +6,8 @@ import { getLocalTactics, saveLocalTactic, deleteLocalTactic } from '../utils/lo
 const DEFAULT_SERVER_TACTICS = [];
 const DEFAULT_MODIFIERS = { widthMult: 1, depthMult: 1 };
 const DEFAULT_BALL = { x: 0.5, y: 0.5 };
+const defaultGx = (r) => 18 + r * 424;
+const defaultGy = (r) => 14 + r * 552;
 
 export const useTacticStorage = ({
   curFId, setCurFId,
@@ -14,7 +16,6 @@ export const useTacticStorage = ({
   assignedRoles, setAssignedRoles,
   roleDuties, setRoleDuties,
   playerInstructions, setPlayerInstructions,
-  phasePins, setPhasePins,
   activeStyleId, setActiveStyleId,
   customFormations,
   teamModifiers, setTeamModifiers,
@@ -23,7 +24,9 @@ export const useTacticStorage = ({
   overlays, setOverlays,
   drawingPaths, setDrawingPaths,
   stopSim, showToast, scenario,
-  serverTactics = DEFAULT_SERVER_TACTICS
+  serverTactics = DEFAULT_SERVER_TACTICS,
+  toGx = defaultGx,
+  toGy = defaultGy,
 }) => {
   const [isSaveOpen, setIsSaveOpen] = useState(false);
   const [isLoadOpen, setIsLoadOpen] = useState(false);
@@ -70,7 +73,6 @@ export const useTacticStorage = ({
       ...basePayload,
       roleDuties: roleDuties || {},
       playerInstructions: playerInstructions || {},
-      phasePins: phasePins || {},
       teamModifiers: teamModifiers || DEFAULT_MODIFIERS,
       enemyFId: enemyFId || '',
       ball: ball || DEFAULT_BALL,
@@ -114,16 +116,23 @@ export const useTacticStorage = ({
     const savedPlayers = save.players || [];
     const mergedPlayers = savedPlayers.map(sp => {
       const bp = baseFormation.players.find(p => p.id === sp.id) || {};
-      return { ...bp, ...sp };
+      const nx = sp.x ?? bp.x ?? 0.5;
+      const ny = sp.y ?? bp.y ?? 0.5;
+      const cx = typeof sp.cx === 'number' ? sp.cx : toGx(nx);
+      const cy = typeof sp.cy === 'number' ? sp.cy : toGy(ny);
+      return { ...bp, ...sp, x: nx, y: ny, cx, cy };
     });
 
     setCurFId(save.formation);
-    setPlayers(mergedPlayers.length > 0 ? mergedPlayers : baseFormation.players.map(p => ({ ...p, cx: p.x, cy: p.y })));
+    setPlayers(
+      mergedPlayers.length > 0
+        ? mergedPlayers
+        : baseFormation.players.map(p => ({ ...p, cx: toGx(p.x), cy: toGy(p.y) }))
+    );
     setEnemies(save.enemies || []);
     setAssignedRoles(save.assignedRoles || {});
     setRoleDuties?.(save.roleDuties || {});
     setPlayerInstructions?.(save.playerInstructions || {});
-    setPhasePins?.(save.phasePins || {});
     setActiveStyleId(save.activeStyleId || null);
     setTeamModifiers?.(save.teamModifiers || DEFAULT_MODIFIERS);
     setEnemyFId?.(save.enemyFId || '');

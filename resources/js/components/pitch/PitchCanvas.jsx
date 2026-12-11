@@ -23,12 +23,7 @@ const PitchCanvas = ({
   simSpd, setSimSpd,
   enemyFId, setEnemyFId,
   customFormations,
-  hasPhasePins, onResetPhasePins,
-  showEnemyInBase, onToggleEnemyInBase,
-  tacticalAnalysis = null,
-  playerCount = 11,
-  onAddToken,
-  teamModifiers, setTeamModifiers,
+  teamModifiers, setTeamModifiers, onResetTeamModifiers,
   overlays, setOverlays,
   roster, addPlayer, addPlayers, deletePlayer,
   scenario,
@@ -188,9 +183,8 @@ const PitchCanvas = ({
           simSpd={simSpd} setSimSpd={setSimSpd}
           enemyFId={enemyFId} setEnemyFId={setEnemyFId}
           customFormations={customFormations}
-          hasPhasePins={hasPhasePins} onResetPhasePins={onResetPhasePins}
-          showEnemyInBase={showEnemyInBase} onToggleEnemyInBase={onToggleEnemyInBase}
           teamModifiers={teamModifiers} setTeamModifiers={setTeamModifiers}
+          onResetTeamModifiers={onResetTeamModifiers}
           overlays={overlays} setOverlays={setOverlays}
           zoom={zoom} setZoom={setZoom}
         />
@@ -264,26 +258,9 @@ const PitchCanvas = ({
           </div>
         </div>
 
-        {/* ── Live FM24 Rest Defence / Tactical Warning Strip ── */}
-        {tacticalAnalysis && (
-          <div className={`tactic-health-strip ${tacticalAnalysis.warnings.length > 0 ? 'warn' : 'ok'}`}>
-            <span className="ths-stat">RD: {tacticalAnalysis.restDefenseCount}</span>
-            <span className="ths-msg">
-              {tacticalAnalysis.warnings.length > 0
-                ? tacticalAnalysis.warnings[0]
-                : 'Struktur & lebar seimbang'}
-            </span>
-          </div>
-        )}
-
-        {/* ── Hint bar ── */}
+        {/* ── Hint bar (non-blocking) ── */}
         <div className="hint-bar">
-          <span><i className="ti ti-drag-drop" /> Seret pion atau bola · Ketuk pilih peran</span>
-          {playerCount < 11 && onAddToken && (
-            <button type="button" className="hint-add-token" onClick={onAddToken}>
-              + Pemain
-            </button>
-          )}
+          <i className="ti ti-drag-drop" /> Seret pion atau bola · Ketuk pilih peran
         </div>
 
         {/* ── Playback controls untuk Scenario / Fase ── */}

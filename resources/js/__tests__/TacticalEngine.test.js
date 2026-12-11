@@ -7,7 +7,6 @@ import {
   normalizeStyleModifier,
   isPassLaneBlocked,
   detectFormationCode,
-  analyzeTacticalShape,
   DUTY_MODIFIERS,
   PLAYER_INSTRUCTIONS,
   ease,
@@ -160,7 +159,7 @@ describe('Tactical Engine - helpers.js', () => {
     expect(available[0].id).toBe('custom_mez');
   });
 
-  it('applies individual instructions and phasePin overrides cleanly', () => {
+  it('applies individual instructions cleanly', () => {
     const fb = { id: 1, posType: 'FB', side: 'left', x: 0.13, y: 0.78 };
     const wbRole = getRole('wing_back');
 
@@ -172,30 +171,12 @@ describe('Tactical Engine - helpers.js', () => {
     expect(holdPoss.y).toBeGreaterThan(basePoss.y);
     expect(invertPoss.x).toBeGreaterThan(widerPoss.x);
     expect(PLAYER_INSTRUCTIONS.invert.short).toBe('INV');
-
-    const pinned = computePlayerTarget(fb, wbRole, 'possession', null, { phasePin: { x: 0.28, y: 0.72 } });
-    expect(pinned.x).toBeCloseTo(0.28, 5);
-    expect(pinned.y).toBeCloseTo(0.72, 5);
-    expect(pinned.waypoints).toBeNull();
   });
 
-  it('detects dynamic formation codes and evaluates Rest Defence & flank balance', () => {
+  it('detects dynamic formation codes from player vertical strata', () => {
     expect(detectFormationCode(FORMATIONS['433'].players)).toBe('4-3-3');
     expect(detectFormationCode(FORMATIONS['3241'].players)).toBe('3-2-4-1');
     expect(detectFormationCode(FORMATIONS['235'].players)).toBe('2-3-5');
-
-    const balanced = analyzeTacticalShape(FORMATIONS['433'].players, {}, { 1: 'defend', 2: 'defend', 3: 'defend' });
-    expect(balanced.restDefenseCount).toBeGreaterThanOrEqual(3);
-    expect(balanced.warnings).toEqual([]);
-
-    const unbalancedPlayers = [
-      { id: 0, posType: 'GK', x: 0.5, y: 0.91 },
-      { id: 1, posType: 'CB', x: 0.5, y: 0.85 },
-      { id: 2, posType: 'CF', x: 0.5, y: 0.15 },
-    ];
-    const risky = analyzeTacticalShape(unbalancedPlayers, {}, { 1: 'attack' }, {}, 'possession');
-    expect(risky.restDefenseCount).toBe(0);
-    expect(risky.warnings.length).toBeGreaterThanOrEqual(3);
   });
 });
 

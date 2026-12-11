@@ -5,9 +5,9 @@ const SaveTacticModal = ({ isSaveOpen, setIsSaveOpen, saveName, setSaveName, sav
     <div className="overlay open" onClick={(e) => { if (e.target === e.currentTarget) setIsSaveOpen(false); }}>
       <div className="modal">
         <div className="mh">
-          <div style={{ fontSize: 22 }}>💾</div>
-          <div><div className="mtitle">Simpan Taktik</div><div className="msub">Tersimpan lokal di browser</div></div>
-          <button className="mclose" onClick={() => setIsSaveOpen(false)}>&#x2715;</button>
+          <div className="modal-icon-tile"><i className="ti ti-device-floppy"></i></div>
+          <div><div className="mtitle">Simpan Taktik</div><div className="msub">Tersimpan di perangkat &amp; database</div></div>
+          <button className="mclose" onClick={() => setIsSaveOpen(false)} aria-label="Tutup">&#x2715;</button>
         </div>
         <div className="mb">
           <div className="save-input-row"><label htmlFor="save-tactic-name">Nama taktik</label><input id="save-tactic-name" name="title" type="text" value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="cth: High Press 4-3-3" maxLength={60} /></div>

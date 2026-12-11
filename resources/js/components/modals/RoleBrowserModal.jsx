@@ -12,9 +12,9 @@ const RoleBrowserModal = ({ isBrowserOpen, setIsBrowserOpen, playerRoles }) => {
     <div className="overlay open" onClick={(e) => { if (e.target === e.currentTarget) setIsBrowserOpen(false); }}>
       <div className="modal wide">
         <div className="mh">
-          <div style={{ fontSize: 24 }}>📚</div>
+          <div className="modal-icon-tile"><i className="ti ti-books"></i></div>
           <div><div className="mtitle">Role Database</div><div className="msub">{`${roleList.length} role lengkap`}</div></div>
-          <button className="mclose" onClick={() => setIsBrowserOpen(false)}>&#x2715;</button>
+          <button className="mclose" onClick={() => setIsBrowserOpen(false)} aria-label="Tutup">&#x2715;</button>
         </div>
         <div className="mb">
           {['GK', 'DEF', 'MID', 'FWD'].map(group => {

@@ -9,9 +9,7 @@ const PitchSidebar = ({
   simSpd, setSimSpd,
   enemyFId = '', setEnemyFId,
   customFormations = EMPTY_OBJECT,
-  hasPhasePins = false, onResetPhasePins,
-  showEnemyInBase = false, onToggleEnemyInBase,
-  teamModifiers = DEFAULT_MODIFIERS, setTeamModifiers,
+  teamModifiers = DEFAULT_MODIFIERS, setTeamModifiers, onResetTeamModifiers,
   overlays, setOverlays,
   zoom, setZoom
 }) => {
@@ -51,19 +49,7 @@ const PitchSidebar = ({
       {isExpanded && (
         <div className="sb-content">
           <div className="sb-section">
-            <div className="sb-section-header-row">
-              <div className="sb-section-label" style={{ marginBottom: 0 }}>Fase</div>
-              {hasPhasePins && onResetPhasePins && (
-                <button
-                  type="button"
-                  className="sb-mini-reset"
-                  onClick={onResetPhasePins}
-                  title="Hapus pin posisi fase kustom"
-                >
-                  Reset Pin
-                </button>
-              )}
-            </div>
+            <div className="sb-section-label">Fase</div>
             <div className="sb-phase-group">
               {resetBaseShape && (
                 <button
@@ -126,16 +112,6 @@ const PitchSidebar = ({
                   <option key={cf.id} value={cf.id}>{cf.name}</option>
                 ))}
               </select>
-              {onToggleEnemyInBase && (
-                <button
-                  type="button"
-                  className={`sb-overlay-btn sb-cycle-btn ${showEnemyInBase ? 'active' : ''}`}
-                  onClick={onToggleEnemyInBase}
-                  title="Tampilkan & geser pion lawan saat Base Shape"
-                >
-                  <span>Pion Lawan</span>
-                </button>
-              )}
             </div>
           )}
 
@@ -147,7 +123,7 @@ const PitchSidebar = ({
                   <button
                     type="button"
                     className="sb-mini-reset"
-                    onClick={() => setTeamModifiers(DEFAULT_MODIFIERS)}
+                    onClick={() => (onResetTeamModifiers ? onResetTeamModifiers() : setTeamModifiers(DEFAULT_MODIFIERS))}
                     title="Reset lebar & garis pertahanan"
                   >
                     Reset
@@ -222,7 +198,7 @@ const PitchSidebar = ({
               <button
                 className={`sb-overlay-btn ${overlays.ball !== false ? 'active' : ''}`}
                 onClick={() => setOverlays(p => ({ ...p, ball: p.ball === false }))}
-                title="Tampilkan / sembunyikan bola"
+                title="Tampilkan atau sembunyikan bola"
               >
                 <span>Bola</span>
               </button>
@@ -236,7 +212,7 @@ const PitchSidebar = ({
               <button
                 className={`sb-overlay-btn ${overlays.darkPitch ? 'active' : ''}`}
                 onClick={() => setOverlays(p => ({ ...p, darkPitch: !p.darkPitch }))}
-                title="Tema lapangan Broadcast Gelap"
+                title="Tema lapangan gelap"
               >
                 <span>Gelap</span>
               </button>

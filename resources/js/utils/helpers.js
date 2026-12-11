@@ -156,18 +156,6 @@ export function computePlayerTarget(player, role, phase, styleModifier, options 
     ? normMod.pressBoost * 0.70
     : 0;
 
-  if (options.phasePin && typeof options.phasePin.x === 'number' && typeof options.phasePin.y === 'number') {
-    const duration = (phaseData ? phaseData.move_duration_sec : 0.65) * (normMod?.tempoMult ?? 1);
-    return {
-      x: clampPitch(options.phasePin.x),
-      y: clampPitch(options.phasePin.y),
-      delay: 0.05,
-      duration,
-      easing: 'ease-out',
-      waypoints: null,
-    };
-  }
-
   if (!role || player.posType === 'GK') {
     let y = 0.91;
     if (role) {
@@ -301,49 +289,4 @@ export function detectFormationCode(players) {
     }
   }
   return lines.map(l => l.count).join('-');
-}
-
-export function analyzeTacticalShape(
-  players,
-  assignedRoles = {},
-  roleDuties = {},
-  playerInstructions = {},
-  phase = null
-) {
-  const outfield = (players || []).filter(p => p.posType !== 'GK');
-  if (outfield.length === 0) {
-    return { restDefenseCount: 0, leftCount: 0, rightCount: 0, lineGapM: 0, warnings: [] };
-  }
-
-  let restDefenseCount = 0;
-  let leftCount = 0;
-  let rightCount = 0;
-  let minY = 1;
-  let maxY = 0;
-
-  for (const p of outfield) {
-    const duty = roleDuties[p.id] || 'support';
-    const instr = playerInstructions[p.id] || [];
-    const roleId = assignedRoles[p.id];
-    const staysBack =
-      instr.includes('hold') ||
-      duty === 'defend' ||
-      (p.y >= 0.72 && roleId !== 'libero' && duty !== 'attack') ||
-      (p.posType === 'DM' && duty !== 'attack' && !instr.includes('roam'));
-
-    if (staysBack) restDefenseCount += 1;
-    if (p.x < 0.26) leftCount += 1;
-    if (p.x > 0.74) rightCount += 1;
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
-  }
-
-  const lineGapM = Math.round((maxY - minY) * 105);
-  const warnings = [];
-  if (restDefenseCount < 3) warnings.push(`Rest defence tipis (${restDefenseCount}/3+ bertahan)`);
-  if (leftCount === 0) warnings.push('Flank kiri terbuka tanpa lebar');
-  if (rightCount === 0) warnings.push('Flank kanan terbuka tanpa lebar');
-  if (phase !== null && lineGapM > 46) warnings.push(`Jarak antar-lini renggang (${lineGapM}m)`);
-
-  return { restDefenseCount, leftCount, rightCount, lineGapM, warnings };
 }

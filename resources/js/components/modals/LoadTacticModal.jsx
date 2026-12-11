@@ -9,9 +9,9 @@ const LoadTacticModal = ({ isLoadOpen, setIsLoadOpen, loadTacticFromStorage, del
     <div className="overlay open" onClick={(e) => { if (e.target === e.currentTarget) setIsLoadOpen(false); }}>
       <div className="modal wide">
         <div className="mh">
-          <div style={{ fontSize: 22 }}>📂</div>
-          <div><div className="mtitle">Muat Taktik</div><div className="msub">Pilih taktik tersimpan dari SQLite / Browser</div></div>
-          <button className="mclose" onClick={() => setIsLoadOpen(false)}>&#x2715;</button>
+          <div className="modal-icon-tile"><i className="ti ti-folder-open"></i></div>
+          <div><div className="mtitle">Muat Taktik</div><div className="msub">Pilih taktik tersimpan dari SQLite atau browser</div></div>
+          <button className="mclose" onClick={() => setIsLoadOpen(false)} aria-label="Tutup">&#x2715;</button>
         </div>
         <div className="mb" style={{ minHeight: 120 }}>
           {!saves.length ? (
@@ -19,7 +19,7 @@ const LoadTacticModal = ({ isLoadOpen, setIsLoadOpen, loadTacticFromStorage, del
           ) : (
             saves.map((s, idx) => (
               <div key={s.id || idx} className="save-item" onClick={() => loadTacticFromStorage(idx)}>
-                <div style={{ fontSize: 20 }}>📋</div>
+                <div className="modal-icon-tile modal-icon-tile--sm"><i className="ti ti-clipboard-list"></i></div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="save-item-name">{s.title || s.name}</div>
                   <div className="save-item-info">

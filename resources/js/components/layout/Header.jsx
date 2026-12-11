@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link } from '@inertiajs/react';
 import { STYLE_PRESETS } from '../../data/tacticData';
 
@@ -8,13 +8,32 @@ const Header = ({
     curFId, changeFormation, activeStyleId, setIsStyleModalOpen, clearStyle,
     isSettingsOpen, setIsSettingsOpen, setIsAIChatOpen, aiAssistantEnabled = false,
     onInstallClick, isInstalled = false, isOnline = true, stylePresets = STYLE_PRESETS,
-    customFormations = EMPTY_OBJECT, detectedShape = '', onSaveCustomFormation, onDeleteCustomFormation,
+    customFormations = EMPTY_OBJECT, onSaveCustomFormation, onDeleteCustomFormation,
 }) => {
     const activePreset = activeStyleId ? stylePresets[activeStyleId] : null;
     const customList = Object.values(customFormations || {});
     const isCurrentCustom = Boolean(customFormations?.[curFId]);
     const [isNamingCustom, setIsNamingCustom] = useState(false);
     const [customName, setCustomName] = useState('');
+    const popoverWrapRef = useRef(null);
+
+    useEffect(() => {
+        if (!isNamingCustom) return;
+        const handleOutside = (e) => {
+            if (popoverWrapRef.current && !popoverWrapRef.current.contains(e.target)) {
+                setIsNamingCustom(false);
+            }
+        };
+        const handleKey = (e) => {
+            if (e.key === 'Escape') setIsNamingCustom(false);
+        };
+        window.addEventListener('pointerdown', handleOutside);
+        window.addEventListener('keydown', handleKey);
+        return () => {
+            window.removeEventListener('pointerdown', handleOutside);
+            window.removeEventListener('keydown', handleKey);
+        };
+    }, [isNamingCustom]);
 
     const handleCustomSubmit = (e) => {
         e.preventDefault();
@@ -61,19 +80,16 @@ const Header = ({
                     )}
                 </select>
                 {onSaveCustomFormation && (
-                    <div className="custom-shape-wrap">
+                    <div className="custom-shape-wrap" ref={popoverWrapRef}>
                         <button
                             type="button"
                             className="hbtn custom-shape-btn"
-                            onClick={() => {
-                                setCustomName(detectedShape ? `Custom ${detectedShape}` : 'Custom Shape');
-                                setIsNamingCustom(prev => !prev);
-                            }}
-                            title="Simpan bentuk posisi saat ini sebagai formasi custom"
+                            onClick={() => setIsNamingCustom(prev => !prev)}
+                            title="Simpan bentuk formasi saat ini"
                             aria-label="Simpan formasi custom"
                         >
                             <i className="ti ti-plus"></i>
-                            <span className="btn-txt">{detectedShape || 'Custom'}</span>
+                            <span className="btn-txt">Custom</span>
                         </button>
                         {isCurrentCustom && onDeleteCustomFormation && (
                             <button
@@ -105,11 +121,7 @@ const Header = ({
                 )}
                 <button className="hbtn style-trigger-btn" onClick={() => setIsStyleModalOpen(true)}>
                     <i className="ti ti-chess-queen"></i>
-                    {activePreset ? (
-                        <span>{activePreset.emoji} {activePreset.name}</span>
-                    ) : (
-                        <span>Gaya Bermain</span>
-                    )}
+                    <span>{activePreset ? activePreset.name : 'Gaya Bermain'}</span>
                 </button>
                 {activeStyleId && (
                     <button className="hbtn style-clear-btn" onClick={clearStyle} aria-label="Lepas gaya bermain" title="Lepas gaya bermain">
@@ -118,7 +130,6 @@ const Header = ({
                 )}
             </div>
             <div className="header-right">
-                {/* Offline indicator if disconnected */}
                 {!isOnline && (
                     <div
                         className="offline-badge"
@@ -129,7 +140,6 @@ const Header = ({
                     </div>
                 )}
 
-                {/* PWA Install / Download Button (hanya tampil jika belum terinstall) */}
                 {onInstallClick && !isInstalled && (
                     <button
                         className="hbtn install-pwa-btn"
@@ -142,41 +152,26 @@ const Header = ({
                     </button>
                 )}
 
-                {aiAssistantEnabled ? (
-                    <>
-                        <button className="hbtn settings-btn" onClick={() => setIsSettingsOpen(!isSettingsOpen)} aria-label="Menu pengaturan">
-                            <i className="ti ti-dots-vertical"></i>
-                        </button>
-                        <div className={`settings-menu ${isSettingsOpen ? 'open' : ''}`}>
-                            <div className="sm-item" onClick={() => { setIsAIChatOpen(true); setIsSettingsOpen(false); }}>
-                                <i className="ti ti-message-chatbot"></i>Asisten Taktik AI
-                            </div>
-                            {onInstallClick && (
-                                <div className="sm-item" onClick={() => { onInstallClick(); setIsSettingsOpen(false); }}>
-                                    <i className="ti ti-download"></i>{isInstalled ? "Info Aplikasi PWA" : "Pasang Aplikasi Offline"}
-                                </div>
-                            )}
+                <button
+                    className="hbtn settings-btn"
+                    onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                    aria-label="Menu pengaturan"
+                    title="Menu"
+                >
+                    <i className="ti ti-dots-vertical"></i>
+                </button>
+                <div className={`settings-menu ${isSettingsOpen ? 'open' : ''}`}>
+                    {aiAssistantEnabled && (
+                        <div className="sm-item" onClick={() => { setIsAIChatOpen(true); setIsSettingsOpen(false); }}>
+                            <i className="ti ti-message-chatbot"></i>Asisten Taktik AI
                         </div>
-                    </>
-                ) : (
-                    <>
-                        <button
-                            className="hbtn settings-btn"
-                            onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                            aria-label="Menu pengaturan"
-                            title="Menu"
-                        >
-                            <i className="ti ti-dots-vertical"></i>
-                        </button>
-                        <div className={`settings-menu ${isSettingsOpen ? 'open' : ''}`}>
-                            {onInstallClick && (
-                                <div className="sm-item" onClick={() => { onInstallClick(); setIsSettingsOpen(false); }}>
-                                    <i className="ti ti-download"></i>{isInstalled ? "Info Aplikasi PWA" : "Pasang Aplikasi Offline"}
-                                </div>
-                            )}
+                    )}
+                    {onInstallClick && (
+                        <div className="sm-item" onClick={() => { onInstallClick(); setIsSettingsOpen(false); }}>
+                            <i className="ti ti-download"></i>{isInstalled ? 'Info Aplikasi PWA' : 'Pasang Aplikasi Offline'}
                         </div>
-                    </>
-                )}
+                    )}
+                </div>
             </div>
         </header>
     );

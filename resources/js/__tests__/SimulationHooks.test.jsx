@@ -3,6 +3,7 @@ import { render, screen, fireEvent, renderHook, act } from '@testing-library/rea
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useSimulation } from '../hooks/useSimulation';
 import { useDragAndDrop } from '../hooks/useDragAndDrop';
+import { useTacticStorage } from '../hooks/useTacticStorage';
 import RoleAssignModal from '../components/modals/RoleAssignModal';
 import PitchSidebar from '../components/layout/PitchSidebar';
 import Header from '../components/layout/Header';
@@ -10,6 +11,7 @@ import { FORMATIONS, STYLE_PRESETS } from '../data/tacticData';
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ href, children, ...props }) => <a href={href} {...props}>{children}</a>,
+  router: { post: vi.fn(), delete: vi.fn() },
 }));
 
 const PX = 18;
@@ -286,6 +288,12 @@ describe('FM24 UI controls (RoleAssignModal & PitchSidebar)', () => {
     fireEvent.change(input, { target: { value: 'Asymmetric 3-2-5' } });
     fireEvent.submit(input.closest('form'));
     expect(onSaveCustomFormation).toHaveBeenCalledWith('Asymmetric 3-2-5');
+
+    // Escape closes popover cleanly
+    fireEvent.click(screen.getByLabelText('Simpan formasi custom'));
+    expect(screen.getByLabelText('Nama formasi custom')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByLabelText('Nama formasi custom')).not.toBeInTheDocument();
   });
 
   it('renders FM24 sidebar controls when expanded (Base Shape, Auto 4 Fase, Lawan, Taktik Tim, Bola)', () => {
@@ -329,38 +337,109 @@ describe('FM24 UI controls (RoleAssignModal & PitchSidebar)', () => {
     expect(resetBaseShape).toHaveBeenCalled();
   });
 
-  it('pins player position during active phase drag and allows dragging enemy tokens', () => {
-    const onPlayerPhasePin = vi.fn();
-    const onEnemyMove = vi.fn();
+  it('opens RoleAssignModal despite small click jitter and unassigns safely on trash drop', () => {
+    const setSelectedPlayer = vi.fn();
+    const onUnassignPlayer = vi.fn();
 
     const { result } = renderHook(() => {
       const [players, setPlayers] = useState(() => createBasePlayers('433'));
+      const [assignedRoles, setAssignedRoles] = useState({ 9: 'complete_forward' });
       const [enemies, setEnemies] = useState([{ id: 'e_9', posType: 'CF', side: 'center', x: 0.42, y: 0.35, cx: gx(0.42), cy: gy(0.35) }]);
       const dnd = useDragAndDrop(
-        players, setPlayers, { 1: 'full_back' }, vi.fn(),
-        vi.fn(), vi.fn(), vi.fn(), vi.fn(),
+        players, setPlayers, assignedRoles, setAssignedRoles,
+        setSelectedPlayer, vi.fn(), vi.fn(), vi.fn(),
         PX, PY, PW, PH,
-        { phase: 'possession', enemies, setEnemies, onPlayerPhasePin, onEnemyMove }
+        { phase: 'possession', enemies, setEnemies, onUnassignPlayer }
       );
-      return { ...dnd, enemies };
+      return { ...dnd, players, assignedRoles, enemies };
     });
 
+    // Sub-5px pointer wobble on click must still open RoleAssignModal
+    const striker = result.current.players.find(p => p.id === 9);
     act(() => {
-      result.current.onDown(gx(0.13), gy(0.78), vi.fn());
-      result.current.onMove(gx(0.29), gy(0.74), 0, 0, null);
+      result.current.onDown(striker.cx, striker.cy, vi.fn());
+      result.current.onMove(striker.cx + 2, striker.cy + 1, 0, 0, null);
       result.current.onUp();
     });
-    expect(onPlayerPhasePin).toHaveBeenCalledTimes(1);
-    expect(onPlayerPhasePin.mock.calls[0][0]).toBe('possession');
-    expect(onPlayerPhasePin.mock.calls[0][1]).toBe(1);
-    expect(onPlayerPhasePin.mock.calls[0][2]).toBeCloseTo(0.29, 2);
+    expect(setSelectedPlayer).toHaveBeenCalledTimes(1);
 
+    // Dropping player over trash clears assigned role without deleting the player from squad
+    act(() => {
+      result.current.onDown(striker.cx, striker.cy, vi.fn());
+      result.current.onMove(striker.cx + 30, striker.cy + 30, 100, 100, { left: 80, right: 140, top: 80, bottom: 140 });
+      result.current.onUp();
+    });
+    expect(result.current.players).toHaveLength(11);
+    expect(result.current.assignedRoles[9]).toBeUndefined();
+    expect(onUnassignPlayer).toHaveBeenCalledWith(9);
+
+    // Enemy token remains draggable during active simulation
     act(() => {
       result.current.onDown(gx(0.42), gy(0.35), vi.fn());
       result.current.onMove(gx(0.35), gy(0.35), 0, 0, null);
       result.current.onUp();
     });
-    expect(onEnemyMove).toHaveBeenCalledWith('possession', 'e_9', expect.any(Number), expect.any(Number));
     expect(result.current.enemies[0].x).toBeCloseTo(0.35, 2);
+  });
+
+  it('recomputes active simulation live when sliders or opponent change and converts loaded storage coords', () => {
+    const renderPitch = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ teamModifiers, enemyFId }) => {
+        const [players, setPlayers] = useState(() => createBasePlayers('433'));
+        const [enemies, setEnemies] = useState([]);
+        const sim = useSimulation(
+          players, setPlayers, enemies, setEnemies,
+          STYLE_PRESETS.tiki_taka.roles, 'tiki_taka', 1, renderPitch, '433',
+          { teamModifiers, enemyFId }
+        );
+        return { ...sim, players, enemies };
+      },
+      { initialProps: { teamModifiers: { widthMult: 0.85, depthMult: 1 }, enemyFId: null } }
+    );
+
+    act(() => {
+      result.current.triggerPhase('possession', gx, gy);
+    });
+    const wideInitial = result.current.animRef.current.pAnim[8].tx;
+
+    rerender({ teamModifiers: { widthMult: 0.7, depthMult: 0.7 }, enemyFId: '541' });
+    expect(result.current.animRef.current.pAnim[8].tx).not.toBeCloseTo(wideInitial, 1);
+    expect(result.current.enemies.filter(ep => ep.posType === 'CB')).toHaveLength(3);
+
+    // Loading a saved tactic with empty players still maps pixels using gx/gy rather than raw 0..1
+    const setPlayersMock = vi.fn();
+    localStorage.setItem('tacticbord_v2', JSON.stringify([
+      { id: 'local_1', name: 'Empty List Save', formation: '433', players: [] },
+    ]));
+    const { result: storageRes } = renderHook(() => useTacticStorage({
+      curFId: '433',
+      setCurFId: vi.fn(),
+      players: [],
+      setPlayers: setPlayersMock,
+      enemies: [],
+      setEnemies: vi.fn(),
+      assignedRoles: {},
+      setAssignedRoles: vi.fn(),
+      activeStyleId: null,
+      setActiveStyleId: vi.fn(),
+      overlays: { zone: true, pass: false },
+      setOverlays: vi.fn(),
+      drawingPaths: [],
+      setDrawingPaths: vi.fn(),
+      stopSim: vi.fn(),
+      showToast: vi.fn(),
+      scenario: null,
+      toGx: gx,
+      toGy: gy,
+    }));
+
+    act(() => {
+      storageRes.current.loadTacticFromStorage(0);
+    });
+    const loadedPlayers = setPlayersMock.mock.calls[0][0];
+    expect(loadedPlayers).toHaveLength(11);
+    expect(loadedPlayers[0].cx).toBeCloseTo(gx(0.5), 2);
+    expect(loadedPlayers[0].cy).toBeCloseTo(gy(0.91), 2);
   });
 });

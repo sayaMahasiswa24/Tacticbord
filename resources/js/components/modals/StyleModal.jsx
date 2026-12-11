@@ -9,20 +9,20 @@ const StyleModal = ({ isStyleModalOpen, setIsStyleModalOpen, applyStyle, activeS
     <div className="overlay open" onClick={(e) => { if (e.target === e.currentTarget) setIsStyleModalOpen(false); }}>
       <div className="modal">
         <div className="mh">
-          <div className="mbadge" style={{ background: '#444', fontSize: 16 }}>🎭</div>
-          <div><div className="mtitle">Preset Gaya Bermain</div><div className="msub">Otomatis isi formasi + peran</div></div>
-          <button className="mclose" onClick={() => setIsStyleModalOpen(false)}>&#x2715;</button>
+          <div className="modal-icon-tile"><i className="ti ti-chess-queen"></i></div>
+          <div><div className="mtitle">Preset Gaya Bermain</div><div className="msub">Otomatis isi formasi &amp; peran</div></div>
+          <button className="mclose" onClick={() => setIsStyleModalOpen(false)} aria-label="Tutup">&#x2715;</button>
         </div>
         <div className="mb">
           <div className="rg">
-            <div className="rl">Semua Preset Gaya Bermain</div>
+            <div className="rl">Semua preset gaya bermain</div>
             {Object.entries(presets).map(([id, style]) => (
               <button key={id} className={`ro ${activeStyleId === id ? 'sel' : ''}`} onClick={() => applyStyle(id)}>
-                <div className="ro-n"><span style={{ background: '#444', color: '#fff', fontSize: 10, padding: '2px 5px', borderRadius: 4, marginRight: 6 }}>{style.emoji}</span>{style.name}</div>
+                <div className="ro-n">{style.name}</div>
                 <div className="ro-d">{style.desc || style.description}</div>
                 <div className="ro-tags">
-                  <span className="ro-tag">📋 {FORMATIONS[style.formation]?.name || style.formation}</span>
-                  <span className="ro-tag">👔 {STYLE_COACHES[id] || '-'}</span>
+                  <span className="ro-tag"><i className="ti ti-layout-grid"></i> {FORMATIONS[style.formation]?.name || style.formation}</span>
+                  <span className="ro-tag"><i className="ti ti-user"></i> {STYLE_COACHES[id] || '-'}</span>
                 </div>
               </button>
             ))}

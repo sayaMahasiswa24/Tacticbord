@@ -4,6 +4,7 @@ import { detectPosType } from '../utils/helpers';
 
 const EMPTY_OPTIONS = {};
 const BALL_HIT_RADIUS = 18;
+const DRAG_THRESHOLD_PX = 5;
 const clampNorm = (v) => Math.max(0.04, Math.min(0.96, v));
 
 export const useDragAndDrop = (
@@ -18,10 +19,21 @@ export const useDragAndDrop = (
     setBall = null,
     enemies = null,
     setEnemies = null,
-    onPlayerPhasePin = null,
-    onEnemyMove = null,
+    onUnassignPlayer = null,
   } = options;
-  const dragRef = useRef({ id: null, isEnemy: false, dOX: 0, dOY: 0, lastX: 0, lastY: 0, dragging: false, moved: false, overTrash: false, hoverId: null });
+  const dragRef = useRef({
+    id: null,
+    isEnemy: false,
+    dOX: 0,
+    dOY: 0,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    dragging: false,
+    moved: false,
+    overTrash: false,
+  });
   const [dragUi, setDragUi] = useState({ id: null, isEnemy: false, overTrash: false });
 
   const phaseRef = useRef(phase);
@@ -29,46 +41,61 @@ export const useDragAndDrop = (
   const setBallRef = useRef(setBall);
   const enemiesRef = useRef(enemies);
   const setEnemiesRef = useRef(setEnemies);
-  const onPlayerPhasePinRef = useRef(onPlayerPhasePin);
-  const onEnemyMoveRef = useRef(onEnemyMove);
+  const onUnassignRef = useRef(onUnassignPlayer);
   useEffect(() => {
     phaseRef.current = phase;
     ballRef.current = ball;
     setBallRef.current = setBall;
     enemiesRef.current = enemies;
     setEnemiesRef.current = setEnemies;
-    onPlayerPhasePinRef.current = onPlayerPhasePin;
-    onEnemyMoveRef.current = onEnemyMove;
-  }, [phase, ball, setBall, enemies, setEnemies, onPlayerPhasePin, onEnemyMove]);
+    onUnassignRef.current = onUnassignPlayer;
+  }, [phase, ball, setBall, enemies, setEnemies, onUnassignPlayer]);
 
   const onDown = (mx, my, animRunningFalse) => {
+    const h = players.slice().reverse().find(p => Math.hypot(p.cx - mx, p.cy - my) < HIT_RADIUS);
     const curBall = ballRef.current;
-    if (curBall && setBallRef.current) {
+    const ballDist = (curBall && setBallRef.current)
+      ? Math.hypot(PX + curBall.x * PW - mx, PY + curBall.y * PH - my)
+      : Infinity;
+
+    // Prioritize ball only when pointer is cleanly closer to ball than to any player token
+    if (ballDist < BALL_HIT_RADIUS && (!h || ballDist + 4 < Math.hypot(h.cx - mx, h.cy - my))) {
       const bx = PX + curBall.x * PW;
       const by = PY + curBall.y * PH;
-      if (Math.hypot(bx - mx, by - my) < BALL_HIT_RADIUS) {
-        dragRef.current = { id: 'ball', isEnemy: false, dOX: mx - bx, dOY: my - by, lastX: bx, lastY: by, dragging: false, moved: false, overTrash: false, hoverId: null };
-        setDragUi({ id: 'ball', isEnemy: false, overTrash: false });
-        return true;
-      }
+      dragRef.current = {
+        id: 'ball', isEnemy: false, dOX: mx - bx, dOY: my - by,
+        startX: mx, startY: my, lastX: bx, lastY: by,
+        dragging: false, moved: false, overTrash: false,
+      };
+      setDragUi({ id: 'ball', isEnemy: false, overTrash: false });
+      return true;
     }
 
-    const h = players.slice().reverse().find(p => Math.hypot(p.cx - mx, p.cy - my) < HIT_RADIUS);
     if (h) {
       if (animRunningFalse) animRunningFalse();
-      dragRef.current = { id: h.id, isEnemy: false, dOX: mx - h.cx, dOY: my - h.cy, lastX: h.cx, lastY: h.cy, dragging: false, moved: false, overTrash: false, hoverId: dragRef.current.hoverId };
+      dragRef.current = {
+        id: h.id, isEnemy: false, dOX: mx - h.cx, dOY: my - h.cy,
+        startX: mx, startY: my, lastX: h.cx, lastY: h.cy,
+        dragging: false, moved: false, overTrash: false,
+      };
       setDragUi({ id: h.id, isEnemy: false, overTrash: false });
       return true;
     }
 
     const curEnemies = enemiesRef.current;
     if (curEnemies && setEnemiesRef.current) {
-      const ep = curEnemies.slice().reverse().find(e => Math.hypot((e.cx ?? (PX + e.x * PW)) - mx, (e.cy ?? (PY + e.y * PH)) - my) < HIT_RADIUS);
+      const ep = curEnemies.slice().reverse().find(e => (
+        Math.hypot((e.cx ?? (PX + e.x * PW)) - mx, (e.cy ?? (PY + e.y * PH)) - my) < HIT_RADIUS
+      ));
       if (ep) {
         if (animRunningFalse) animRunningFalse();
         const ex = ep.cx ?? (PX + ep.x * PW);
         const ey = ep.cy ?? (PY + ep.y * PH);
-        dragRef.current = { id: ep.id, isEnemy: true, dOX: mx - ex, dOY: my - ey, lastX: ex, lastY: ey, dragging: false, moved: false, overTrash: false, hoverId: null };
+        dragRef.current = {
+          id: ep.id, isEnemy: true, dOX: mx - ex, dOY: my - ey,
+          startX: mx, startY: my, lastX: ex, lastY: ey,
+          dragging: false, moved: false, overTrash: false,
+        };
         setDragUi({ id: ep.id, isEnemy: true, overTrash: false });
         return true;
       }
@@ -77,8 +104,12 @@ export const useDragAndDrop = (
   };
 
   const onMove = (mx, my, clientX, clientY, trashRect) => {
-    const { id: dragPid, isEnemy, dOX, dOY } = dragRef.current;
+    const { id: dragPid, isEnemy, dOX, dOY, startX, startY, moved } = dragRef.current;
     if (dragPid === null) return;
+
+    if (!moved && Math.hypot(mx - startX, my - startY) < DRAG_THRESHOLD_PX) {
+      return;
+    }
 
     const nextCx = Math.max(PX + 13, Math.min(PX + PW - 13, mx - dOX));
     const nextCy = Math.max(PY + 13, Math.min(PY + PH - 13, my - dOY));
@@ -131,33 +162,30 @@ export const useDragAndDrop = (
   const onUp = () => {
     const { id: dragPid, isEnemy, moved, overTrash, lastX, lastY } = dragRef.current;
     if (dragPid !== null) {
-      if (isEnemy && moved) {
-        onEnemyMoveRef.current?.(phaseRef.current, dragPid, clampNorm((lastX - PX) / PW), clampNorm((lastY - PY) / PH));
-      } else if (dragPid !== 'ball' && !isEnemy) {
+      if (dragPid !== 'ball' && !isEnemy) {
         const p = players.find(x => x.id === dragPid);
         if (!moved && !overTrash && p) {
           setSelectedPlayer(p);
           setPendingRole(assignedRoles[p.id] || null);
-        } else if (moved && overTrash && p && p.posType !== 'GK' && players.length > 2) {
-          setPlayers(prev => prev.filter(x => x.id !== dragPid));
+        } else if (moved && overTrash && p) {
           setAssignedRoles?.(prev => { const next = { ...prev }; delete next[dragPid]; return next; });
-        } else if (moved && !overTrash) {
+          onUnassignRef.current?.(dragPid);
+        } else if (moved && !overTrash && phaseRef.current === null) {
           const rx = clampNorm((lastX - PX) / PW);
           const ry = clampNorm((lastY - PY) / PH);
-          if (phaseRef.current === null) {
-            setPlayers(prev => prev.map(x => {
-              if (x.id !== dragPid) return x;
-              const newPos = (!assignedRoles[x.id] && !x.rosterPlayerId)
-                ? detectPosType(rx, ry, x.posType)
-                : { posType: x.posType, side: x.side };
-              return { ...x, x: rx, y: ry, posType: newPos.posType, side: newPos.side };
-            }));
-          } else {
-            onPlayerPhasePinRef.current?.(phaseRef.current, dragPid, rx, ry);
-          }
+          setPlayers(prev => prev.map(x => {
+            if (x.id !== dragPid) return x;
+            const newPos = (!assignedRoles[x.id] && !x.rosterPlayerId)
+              ? detectPosType(rx, ry, x.posType)
+              : { posType: x.posType, side: x.side };
+            return { ...x, x: rx, y: ry, posType: newPos.posType, side: newPos.side };
+          }));
         }
       }
-      dragRef.current = { id: null, isEnemy: false, dOX: 0, dOY: 0, lastX: 0, lastY: 0, dragging: false, moved: false, overTrash: false, hoverId: null };
+      dragRef.current = {
+        id: null, isEnemy: false, dOX: 0, dOY: 0, startX: 0, startY: 0, lastX: 0, lastY: 0,
+        dragging: false, moved: false, overTrash: false,
+      };
       setDragUi({ id: null, isEnemy: false, overTrash: false });
       if (renderPitch) renderPitch();
     }
