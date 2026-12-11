@@ -211,20 +211,17 @@ export default function Index({
       ctx.translate(-460 / 2, -580 / 2);
     }
 
-    // Pitch Background and Grass Stripes (Pro Turf vs Broadcast Dark Slate)
-    const isDarkPitch = Boolean(overlays.darkPitch);
-    ctx.fillStyle = isDarkPitch ? '#0b1220' : '#144d27';
+    // Pitch Background and Grass Stripes
+    ctx.fillStyle = '#144d27';
     ctx.fillRect(0, 0, CW, CH);
     for (let i = 0; i < 6; i++) {
-      ctx.fillStyle = isDarkPitch
-        ? (i % 2 ? '#0e1729' : '#111d33')
-        : (i % 2 ? '#144d27' : '#18592e');
+      ctx.fillStyle = i % 2 ? '#144d27' : '#18592e';
       ctx.fillRect(PX, PY + i * PH / 6, PW, PH / 6);
     }
 
     // Field Lines
-    ctx.strokeStyle = isDarkPitch ? 'rgba(148,163,184,.36)' : 'rgba(255,255,255,.36)';
-    ctx.fillStyle = isDarkPitch ? 'rgba(148,163,184,.36)' : 'rgba(255,255,255,.36)';
+    ctx.strokeStyle = 'rgba(255,255,255,.36)';
+    ctx.fillStyle = 'rgba(255,255,255,.36)';
     ctx.lineWidth = 1.3;
     ctx.strokeRect(PX, PY, PW, PH);
     ctx.beginPath(); ctx.moveTo(PX, PY + PH / 2); ctx.lineTo(PX + PW, PY + PH / 2); ctx.stroke();

@@ -137,7 +137,7 @@ export const useTacticStorage = ({
     setTeamModifiers?.(save.teamModifiers || DEFAULT_MODIFIERS);
     setEnemyFId?.(save.enemyFId || '');
     setBall?.(save.ball || DEFAULT_BALL);
-    setOverlays({ zone: true, pass: false, ball: true, corridors: false, darkPitch: false, ...(save.overlays || {}) });
+    setOverlays({ zone: true, pass: false, ball: true, corridors: false, ...(save.overlays || {}) });
     if (setDrawingPaths) {
       setDrawingPaths(save.annotations || []);
     }

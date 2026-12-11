@@ -209,13 +209,6 @@ const PitchSidebar = ({
               >
                 <span>5 Koridor</span>
               </button>
-              <button
-                className={`sb-overlay-btn ${overlays.darkPitch ? 'active' : ''}`}
-                onClick={() => setOverlays(p => ({ ...p, darkPitch: !p.darkPitch }))}
-                title="Tema lapangan gelap"
-              >
-                <span>Gelap</span>
-              </button>
             </div>
           </div>
 
