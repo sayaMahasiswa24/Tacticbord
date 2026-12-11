@@ -18,7 +18,11 @@ const PitchCanvas = ({
   isLandscape, getPointerCoords,
   onDown, onMove, onUp,
   onDrawStart, onDrawMove, onDrawEnd,
-  phase, triggerPhase, simSpd, setSimSpd,
+  phase, triggerPhase, resetBaseShape,
+  isCycling, toggleAutoCycle,
+  simSpd, setSimSpd,
+  enemyFId, setEnemyFId,
+  teamModifiers, setTeamModifiers,
   overlays, setOverlays,
   roster, addPlayer, addPlayers, deletePlayer,
   scenario,
@@ -149,15 +153,14 @@ const PitchCanvas = ({
   let baseH = availH;
   if (baseW > 0 && baseH > 0) {
     if (baseW / baseH > pitchRatio) {
-      baseW = baseH * pitchRatio; // dibatasi oleh tinggi
+      baseW = baseH * pitchRatio;
     } else {
-      baseH = baseW / pitchRatio; // dibatasi oleh lebar
+      baseH = baseW / pitchRatio;
     }
   }
   const finalW = Math.floor(Math.max(baseW * zoom, 10));
   const finalH = Math.floor(Math.max(baseH * zoom, 10));
 
-  // Pastikan pitch & coretan selalu di-render ulang saat dimensi atau rotasi berubah
   useEffect(() => {
     if (mcRef.current) {
       renderPitch?.();
@@ -167,19 +170,22 @@ const PitchCanvas = ({
     }
   }, [canvasW, canvasH, finalW, finalH, isLandscape, renderPitch, redrawDrawings, mcRef, drawcRef]);
 
-  // touch-action diextract agar tidak di-evaluasi berulang di JSX
   const drawingTouchAction = drawTool !== 'select' ? 'none' : 'auto';
+  const isDraggingPlayer = dragId !== null && dragId !== 'ball';
 
   return (
     <div className="main">
       <div className="pitch-col">
-        <PitchSidebar 
-          phase={phase} triggerPhase={triggerPhase}
+        <PitchSidebar
+          phase={phase} triggerPhase={triggerPhase} resetBaseShape={resetBaseShape}
+          isCycling={isCycling} toggleAutoCycle={toggleAutoCycle}
           simSpd={simSpd} setSimSpd={setSimSpd}
+          enemyFId={enemyFId} setEnemyFId={setEnemyFId}
+          teamModifiers={teamModifiers} setTeamModifiers={setTeamModifiers}
           overlays={overlays} setOverlays={setOverlays}
           zoom={zoom} setZoom={setZoom}
         />
-        <RightSidebar 
+        <RightSidebar
           roster={roster} addPlayer={addPlayer} addPlayers={addPlayers}
           deletePlayer={deletePlayer}
           scenario={scenario}
@@ -196,7 +202,7 @@ const PitchCanvas = ({
         >
           <div
             className="canvas-zoom-wrapper"
-            style={{ 
+            style={{
               width: `${finalW}px`,
               height: `${finalH}px`,
               margin: 'auto',
@@ -251,7 +257,7 @@ const PitchCanvas = ({
 
         {/* ── Hint bar ── */}
         <div className="hint-bar">
-          <i className="ti ti-drag-drop" /> Seret pion · Ketuk pilih peran
+          <i className="ti ti-drag-drop" /> Seret pion atau bola · Ketuk pilih peran
         </div>
 
         {/* ── Playback controls untuk Scenario / Fase ── */}
@@ -307,7 +313,7 @@ const PitchCanvas = ({
         {/* ── Trash zone: muncul saat drag pion ── */}
         <div
           ref={trashRef}
-          className={`trash-zone ${dragId !== null ? 'show' : ''} ${overTrash ? 'hover' : ''}`}
+          className={`trash-zone ${isDraggingPlayer ? 'show' : ''} ${overTrash ? 'hover' : ''}`}
         >
           <i className="ti ti-trash" />
         </div>

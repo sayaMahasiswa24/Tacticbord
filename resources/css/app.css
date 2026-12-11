@@ -280,6 +280,9 @@ body {
 .pitch-sidebar.expanded {
   width: 180px;
   padding: 10px;
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .pitch-sidebar.collapsed {
@@ -503,6 +506,88 @@ body {
   box-shadow: 0 0 10px #ef4444;
 }
 
+.sb-phase-btn.sb-phase--base {
+  background: rgba(34, 197, 94, 0.14);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.sb-phase-btn.sb-phase--base .sb-phase-dot {
+  box-shadow: 0 0 10px #22c55e;
+}
+
+.sb-cycle-btn {
+  margin-top: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sb-select {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--txt);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 9px;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.sb-select option {
+  background: #18181b;
+  color: #fafafa;
+}
+
+.sb-section-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.sb-mini-reset {
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
+  border-radius: 6px;
+  color: var(--txt2);
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.sb-mini-reset:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--txt);
+}
+
+.sb-slider-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  color: var(--txt2);
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.sb-slider-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--txt);
+}
+
+.sb-range {
+  width: 100%;
+  height: 4px;
+  margin: 4px 0 2px;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+
 /* Speed buttons */
 .sb-speed-group {
   display: flex;
@@ -538,16 +623,18 @@ body {
 /* Overlay buttons */
 .sb-overlay-group {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
 .sb-overlay-btn {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 7px 0;
+  gap: 3px;
+  padding: 7px 4px;
   border-radius: 10px;
   border: none;
   font-size: 11px;
@@ -1598,6 +1685,7 @@ canvas#drawc.pen-active {
 
   .pitch-sidebar.expanded {
     width: 140px;
+    max-height: calc(100dvh - 80px);
   }
 
   .pitch-sidebar.collapsed {

@@ -74,8 +74,10 @@ export function getCounterFormation(userFId) {
   return COUNTER_FORMATION_MAP[userFId] || '442';
 }
 
-export function getAdaptiveEnemy(userFId, userAssignedRoles, FORMATIONS) {
-  const enemyFId = getCounterFormation(userFId);
+export function getAdaptiveEnemy(userFId, userAssignedRoles, FORMATIONS, customEnemyFId = null, playerRoles = null) {
+  const enemyFId = customEnemyFId && FORMATIONS[customEnemyFId]
+    ? customEnemyFId
+    : getCounterFormation(userFId);
   const enemyFormation = FORMATIONS[enemyFId];
   if (!enemyFormation) return { enemyPlayers: [], enemyRoles: {} };
   const enemyPlayers = enemyFormation.players.map(p => ({
@@ -85,7 +87,9 @@ export function getAdaptiveEnemy(userFId, userAssignedRoles, FORMATIONS) {
     y: 1 - p.y
   }));
   const enemyRoles = {};
-  const userRolesList = Object.values(userAssignedRoles).map(getRole).filter(Boolean);
+  const userRolesList = Object.values(userAssignedRoles || {})
+    .map(id => getRole(id, playerRoles))
+    .filter(Boolean);
   const possibleUserPosTargets = {
     'CB': ['CF', 'AM'],
     'FB': ['W'],
@@ -105,7 +109,7 @@ export function getAdaptiveEnemy(userFId, userAssignedRoles, FORMATIONS) {
       const userTargetRoleObj = userRolesList.find(r => r.posType === targetPos);
       if (userTargetRoleObj) {
         const counterRoleId = COUNTER_ROLE_MAP[userTargetRoleObj.id];
-        const counterRoleObj = getRole(counterRoleId);
+        const counterRoleObj = getRole(counterRoleId, playerRoles);
         if (counterRoleObj && counterRoleObj.posType === ep.posType) {
           matchedRole = counterRoleId;
           break;

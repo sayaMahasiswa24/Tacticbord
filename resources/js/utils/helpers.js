@@ -5,13 +5,36 @@ const PHASE_MOVEMENT_MAP = new Map(
   (ROLE_PHASE_MOVEMENT || []).map(x => [`${x.role_id}:${x.phase}`, x])
 );
 
-export function getRole(roleId) {
+export const DUTY_MODIFIERS = {
+  defend:  { depthOffset: -0.06, widthMult: 0.94, label: 'Defend',  short: 'D', color: '#38bdf8' },
+  support: { depthOffset: 0,     widthMult: 1,    label: 'Support', short: 'S', color: '#4ade80' },
+  attack:  { depthOffset: 0.06,  widthMult: 1.04, label: 'Attack',  short: 'A', color: '#f59e0b' },
+};
+
+const clampPitch = (v) => Math.max(0.04, Math.min(0.96, v));
+
+export function normalizeStyleModifier(styleModifier) {
+  if (!styleModifier) return null;
+  return {
+    widthMult: styleModifier.widthMult ?? styleModifier.width_mult ?? 1,
+    depthMult: styleModifier.depthMult ?? styleModifier.depth_mult ?? 1,
+    tempoMult: styleModifier.tempoMult ?? styleModifier.tempo_mult ?? 1,
+    pressBoost: styleModifier.pressBoost ?? styleModifier.press_boost ?? 0,
+  };
+}
+
+export function getRole(roleId, playerRoles = null) {
+  if (!roleId) return null;
+  if (playerRoles && playerRoles[roleId]) return playerRoles[roleId];
   return ROLE_MAP.get(roleId) || null;
 }
 
-export function rolesForPlayer(player) {
+export function rolesForPlayer(player, playerRoles = null) {
   const posType = player.posType;
-  return ROLE_MASTER.filter(r => {
+  const list = playerRoles && Object.keys(playerRoles).length > 0
+    ? Object.values(playerRoles)
+    : ROLE_MASTER;
+  return list.filter(r => {
     if (posType === 'FB') {
       return r.posType === 'FB' || r.posType === 'WB';
     }
@@ -86,8 +109,45 @@ export function computeWaypointPath(player, phaseData) {
   return segments.map(s => ({ ...s, ratio: s.ratio / totalRatio }));
 }
 
-export function computePlayerTarget(player, role, phase, styleModifier) {
+function fallbackTargetFromTraits(role, side, phase) {
+  let delay = 0.15, duration = 0.85, easing = 'ease-in-out';
+  let width = role.width;
+  let depth = role.depth;
+
+  if (phase === 'possession') {
+    if (role.dropsDeep) { depth = Math.max(0.15, depth - 0.30); delay = 0.30; duration = 0.95; }
+    if (role.overlap === 'overlap') { width = Math.min(1, width + 0.08); delay = 0.25; duration = 1.05; easing = 'ease-out'; }
+    if (role.overlap === 'underlap') { width = Math.max(0, width - 0.15); delay = 0.25; duration = 0.95; }
+    if (role.attackingRun && !role.dropsDeep) depth = Math.min(1, depth + 0.05);
+  } else if (phase === 'transition_pos') {
+    if (role.attackingRun) { depth = Math.min(1, depth + 0.12); delay = 0.05; duration = 0.45; easing = 'linear'; }
+    else if (role.pressing === 'hold') { delay = 0; duration = 0.3; easing = 'linear'; }
+    else { delay = 0.15; duration = 0.55; easing = 'ease-out'; }
+    if (role.overlap === 'overlap') width = Math.min(1, width + 0.05);
+  } else if (phase === 'transition_neg') {
+    if (role.pressing === 'immediate') { depth = Math.min(1, depth + 0.05); delay = 0; duration = 0.35; easing = 'linear'; }
+    else if (role.pressing === 'delayed') { depth = Math.max(0, depth - 0.05); delay = 0.15; duration = 0.55; easing = 'linear'; }
+    else { delay = 0; duration = 0.3; easing = 'linear'; }
+  } else if (phase === 'defense') {
+    width = width * 0.55;
+    depth = Math.max(0, depth - 0.45);
+    delay = 0.1; duration = 0.9;
+    if (role.fillsSpace) depth = Math.max(0, depth - 0.05);
+  }
+
+  return {
+    x: widthToX(Math.max(0, Math.min(1, width)), side),
+    y: depthToY(Math.max(0, Math.min(1, depth))),
+    delay, duration, easing,
+  };
+}
+
+export function computePlayerTarget(player, role, phase, styleModifier, options = {}) {
+  const normMod = normalizeStyleModifier(styleModifier);
   const phaseData = role ? PHASE_MOVEMENT_MAP.get(`${role.id}:${phase}`) : null;
+  const pressShift = (phase === 'transition_neg' || phase === 'defense') && normMod?.pressBoost
+    ? normMod.pressBoost * 0.70
+    : 0;
 
   if (!role || player.posType === 'GK') {
     let y = 0.91;
@@ -100,105 +160,83 @@ export function computePlayerTarget(player, role, phase, styleModifier) {
       }
     }
     if (phase === 'transition_neg') y = 0.90;
-    if (styleModifier) y = 0.90 - (0.90 - y) * (styleModifier.depthMult ?? 1);
-    let duration = 0.5, delay = 0, easing = 'ease-in-out';
-    if (phaseData) {
-      duration = phaseData.move_duration_sec;
-      delay = phaseData.start_delay_sec;
-      easing = phaseData.easing;
-    }
-    return { x: 0.50, y, delay, duration, easing, waypoints: null };
+    if (pressShift) y -= pressShift * 0.35;
+    if (normMod) y = 0.90 - (0.90 - y) * normMod.depthMult;
+    const duration = (phaseData ? phaseData.move_duration_sec : 0.5) * (normMod?.tempoMult ?? 1);
+    const delay = (phaseData ? phaseData.start_delay_sec : 0) * (normMod?.tempoMult ?? 1);
+    const easing = phaseData ? phaseData.easing : 'ease-in-out';
+    return { x: 0.50, y: clampPitch(y), delay, duration, easing, waypoints: null };
   }
 
   const side = player.side;
-  let x, y, delay = 0.15, duration = 0.85, easing = 'ease-in-out';
-  let width = role.width;
-  let depth = role.depth;
-
+  const dutyMod = DUTY_MODIFIERS[options.duty] || DUTY_MODIFIERS.support;
+  let x, y, delay, duration, easing;
   let waypoints = phaseData ? computeWaypointPath(player, phaseData) : null;
 
   if (phaseData) {
     y = (player.y * 0.15) + (phaseData.vertical_bias * 0.85);
-    let targetX;
-    if (side === 'left') {
-      targetX = phaseData.lateral_bias;
-    } else if (side === 'right') {
-      targetX = 1.0 - phaseData.lateral_bias;
-    } else {
-      targetX = 0.5;
-    }
+    const targetX = side === 'left' ? phaseData.lateral_bias : side === 'right' ? 1.0 - phaseData.lateral_bias : 0.5;
     x = (player.x * 0.35) + (targetX * 0.65);
     delay = phaseData.start_delay_sec;
     duration = phaseData.move_duration_sec;
     easing = phaseData.easing;
   } else {
-    if(phase === 'possession') {
-      if(role.dropsDeep) {
-        depth = Math.max(0.15, depth - 0.30);
-        delay = 0.30; duration = 0.95; easing = 'ease-in-out';
-      }
-      if(role.overlap === 'overlap') {
-        width = Math.min(1, width + 0.08);
-        delay = 0.25; duration = 1.05; easing = 'ease-out';
-      }
-      if(role.overlap === 'underlap') {
-        width = Math.max(0, width - 0.15);
-        delay = 0.25; duration = 0.95; easing = 'ease-in-out';
-      }
-      if(role.attackingRun && !role.dropsDeep) {
-        depth = Math.min(1, depth + 0.05);
-      }
-    } else if(phase === 'transition_pos') {
-      if(role.attackingRun) {
-        depth = Math.min(1, depth + 0.12);
-        delay = 0.05; duration = 0.45; easing = 'linear';
-      } else if(role.pressing === 'hold') {
-        delay = 0; duration = 0.3; easing = 'linear';
-      } else {
-        delay = 0.15; duration = 0.55; easing = 'ease-out';
-      }
-      if(role.overlap === 'overlap') { width = Math.min(1, width + 0.05); }
-    } else if(phase === 'transition_neg') {
-      if(role.pressing === 'immediate') {
-        depth = Math.min(1, depth + 0.05);
-        delay = 0; duration = 0.35; easing = 'linear';
-      } else if(role.pressing === 'delayed') {
-        depth = Math.max(0, depth - 0.05);
-        delay = 0.15; duration = 0.55; easing = 'linear';
-      } else {
-        delay = 0; duration = 0.3; easing = 'linear';
-      }
-      if(styleModifier?.pressBoost) {
-        depth = Math.max(0, Math.min(1, depth + styleModifier.pressBoost));
-      }
-    } else if(phase === 'defense') {
-      width = width * 0.55;
-      depth = Math.max(0, depth - 0.45);
-      delay = 0.1; duration = 0.9; easing = 'ease-in-out';
-      if(role.fillsSpace) {
-        depth = Math.max(0, depth - 0.05);
-      }
-    }
-    x = widthToX(Math.max(0, Math.min(1, width)), side);
-    y = depthToY(Math.max(0, Math.min(1, depth)));
+    ({ x, y, delay, duration, easing } = fallbackTargetFromTraits(role, side, phase));
   }
 
-  if(styleModifier) {
-    if (styleModifier.widthMult) {
-      x = 0.50 + (x - 0.50) * styleModifier.widthMult;
-    }
-    if (styleModifier.depthMult) {
-      y = 0.90 - (0.90 - y) * styleModifier.depthMult;
-      if (waypoints) {
-        waypoints = waypoints.map(wp => ({
-          ...wp,
-          y: 0.90 - (0.90 - wp.y) * styleModifier.depthMult,
-          x: styleModifier.widthMult ? 0.50 + (wp.x - 0.50) * styleModifier.widthMult : wp.x,
-        }));
-      }
-    }
-    duration = duration * (styleModifier.tempoMult ?? 1);
-    delay = delay * (styleModifier.tempoMult ?? 1);
+  // Apply role duty offset & defensive pressing boost uniformly across all roles
+  if (phase === 'possession' || phase === 'transition_pos') {
+    y -= dutyMod.depthOffset;
+  } else if (dutyMod.depthOffset < 0) {
+    y -= dutyMod.depthOffset * 0.5;
   }
-  return { x, y, delay, duration, easing, waypoints };
+  x = 0.50 + (x - 0.50) * dutyMod.widthMult;
+  if (pressShift) y -= pressShift;
+
+  // Ball-side horizontal compactness & weak-side support shift
+  if (options.ball && typeof options.ball.x === 'number') {
+    const dxBall = options.ball.x - 0.5;
+    const shiftFactor = (phase === 'defense' || phase === 'transition_neg') ? 0.16 : 0.08;
+    x += dxBall * shiftFactor;
+  }
+
+  if (normMod) {
+    x = 0.50 + (x - 0.50) * normMod.widthMult;
+    y = 0.90 - (0.90 - y) * normMod.depthMult;
+    if (waypoints) {
+      waypoints = waypoints.map(wp => ({
+        ...wp,
+        y: clampPitch(0.90 - (0.90 - wp.y - pressShift) * normMod.depthMult),
+        x: clampPitch(0.50 + (wp.x - 0.50) * normMod.widthMult),
+      }));
+    }
+    duration = duration * normMod.tempoMult;
+    delay = delay * normMod.tempoMult;
+  } else if (waypoints) {
+    waypoints = waypoints.map(wp => ({
+      ...wp,
+      x: clampPitch(wp.x),
+      y: clampPitch(wp.y - pressShift),
+    }));
+  }
+
+  return { x: clampPitch(x), y: clampPitch(y), delay, duration, easing, waypoints };
+}
+
+export function isPassLaneBlocked(ax, ay, bx, by, blockers, radius = 18) {
+  if (!blockers || blockers.length === 0) return false;
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq < 1) return false;
+
+  for (const b of blockers) {
+    const t = Math.max(0, Math.min(1, ((b.cx - ax) * abx + (b.cy - ay) * aby) / lenSq));
+    const closestX = ax + t * abx;
+    const closestY = ay + t * aby;
+    if (Math.hypot(b.cx - closestX, b.cy - closestY) < radius) {
+      return true;
+    }
+  }
+  return false;
 }

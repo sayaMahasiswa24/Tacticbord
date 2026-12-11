@@ -10,6 +10,7 @@ import TutorialModal from './TutorialModal';
 
 const AllModals = ({
   selectedPlayer, setSelectedPlayer, pendingRole, setPendingRole, setAssignedRoles,
+  roleDuties, setRoleDuties,
   roster, setPlayers,
   isStyleModalOpen, setIsStyleModalOpen, applyStyle, activeStyleId, stylePresets,
   isBrowserOpen, setIsBrowserOpen, playerRoles,
@@ -29,6 +30,9 @@ const AllModals = ({
         pendingRole={pendingRole}
         setPendingRole={setPendingRole}
         setAssignedRoles={setAssignedRoles}
+        roleDuties={roleDuties}
+        setRoleDuties={setRoleDuties}
+        playerRoles={playerRoles}
         roster={roster}
         setPlayers={setPlayers}
       />

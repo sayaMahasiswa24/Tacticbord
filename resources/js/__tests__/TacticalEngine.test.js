@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   getRole,
+  rolesForPlayer,
   detectPosType,
   computePlayerTarget,
+  normalizeStyleModifier,
+  isPassLaneBlocked,
+  DUTY_MODIFIERS,
   ease,
 } from '../utils/helpers';
 import {
@@ -89,6 +93,66 @@ describe('Tactical Engine - helpers.js', () => {
     expect(ease(0.5, 'linear')).toBe(0.5);
     expect(ease(2, 'ease-out')).toBe(1);
   });
+
+  it('normalizes snake_case and camelCase style modifiers and clamps extreme outputs', () => {
+    expect(normalizeStyleModifier(null)).toBeNull();
+    expect(normalizeStyleModifier({
+      width_mult: 0.9,
+      depth_mult: 1.15,
+      tempo_mult: 0.85,
+      press_boost: 0.14,
+    })).toEqual({
+      widthMult: 0.9,
+      depthMult: 1.15,
+      tempoMult: 0.85,
+      pressBoost: 0.14,
+    });
+
+    const wLeft = { id: 8, posType: 'W', side: 'left', x: 0.12, y: 0.25 };
+    const extreme = computePlayerTarget(wLeft, getRole('winger'), 'possession', {
+      widthMult: 3.0,
+      depthMult: 3.0,
+      pressBoost: 0,
+    }, { duty: 'attack', ball: { x: 0.05, y: 0.2 } });
+    expect(extreme.x).toBeGreaterThanOrEqual(0.04);
+    expect(extreme.x).toBeLessThanOrEqual(0.96);
+    expect(extreme.y).toBeGreaterThanOrEqual(0.04);
+    expect(extreme.y).toBeLessThanOrEqual(0.96);
+  });
+
+  it('applies pressBoost, role duty, and ball-side horizontal shift on real mapped roles', () => {
+    const cm = { id: 6, posType: 'CM', side: 'right', x: 0.65, y: 0.52 };
+    const role = getRole('box_to_box_midfielder');
+
+    const catenaccio = computePlayerTarget(cm, role, 'transition_neg', STYLE_PRESETS.catenaccio.modifiers);
+    const gegen = computePlayerTarget(cm, role, 'transition_neg', STYLE_PRESETS.gegenpressing.modifiers);
+    expect(gegen.y).toBeLessThan(catenaccio.y);
+
+    const defendDuty = computePlayerTarget(cm, role, 'possession', null, { duty: 'defend' });
+    const attackDuty = computePlayerTarget(cm, role, 'possession', null, { duty: 'attack' });
+    expect(attackDuty.y).toBeLessThan(defendDuty.y);
+    expect(DUTY_MODIFIERS.attack.short).toBe('A');
+
+    const ballLeft = computePlayerTarget(cm, role, 'defense', null, { ball: { x: 0.1, y: 0.4 } });
+    const ballRight = computePlayerTarget(cm, role, 'defense', null, { ball: { x: 0.9, y: 0.4 } });
+    expect(ballLeft.x).toBeLessThan(ballRight.x);
+  });
+
+  it('detects pass lane interception blockers along a segment', () => {
+    expect(isPassLaneBlocked(100, 100, 300, 100, [{ cx: 200, cy: 108 }], 18)).toBe(true);
+    expect(isPassLaneBlocked(100, 100, 300, 100, [{ cx: 200, cy: 140 }], 18)).toBe(false);
+    expect(isPassLaneBlocked(100, 100, 300, 100, [], 18)).toBe(false);
+  });
+
+  it('supports server playerRoles overrides in getRole and rolesForPlayer', () => {
+    const customRegistry = {
+      custom_mez: { id: 'custom_mez', name: 'Mezzala Pro', short: 'MZP', posType: 'CM' },
+    };
+    expect(getRole('custom_mez', customRegistry)?.name).toBe('Mezzala Pro');
+    const available = rolesForPlayer({ posType: 'CM', y: 0.5 }, customRegistry);
+    expect(available).toHaveLength(1);
+    expect(available[0].id).toBe('custom_mez');
+  });
 });
 
 describe('Tactical Engine - matchupEngine.js', () => {
@@ -115,6 +179,10 @@ describe('Tactical Engine - matchupEngine.js', () => {
 
     const fbPlayers = enemyPlayers.filter(p => p.posType === 'FB');
     expect(enemyRoles[fbPlayers[0].id]).toBe('no_nonsense_full_back');
+
+    const custom = getAdaptiveEnemy('433', userAssignedRoles, FORMATIONS, '352');
+    expect(custom.enemyPlayers).toHaveLength(11);
+    expect(custom.enemyPlayers.filter(p => p.posType === 'CB')).toHaveLength(3);
   });
 
   it('returns empty arrays when counter formation is missing', () => {

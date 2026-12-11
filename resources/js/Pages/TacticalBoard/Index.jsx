@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Head, usePage } from '@inertiajs/react';
 import { FORMATIONS as STATIC_FORMATIONS, TC, TB, POS_LABEL, ICON_R_NORMAL, ICON_R_DRAG, ZBANDS, STYLE_PRESETS as STATIC_STYLE_PRESETS } from '../../data/tacticData';
-import { lighten } from '../../utils/helpers';
+import { lighten, DUTY_MODIFIERS, normalizeStyleModifier, isPassLaneBlocked } from '../../utils/helpers';
 import { useSimulation } from '../../hooks/useSimulation';
 import { useDragAndDrop } from '../../hooks/useDragAndDrop';
 import { useDrawing } from '../../hooks/useDrawing';
@@ -18,6 +18,8 @@ import PWAInstallModal from '../../components/modals/PWAInstallModal';
 
 const EMPTY_OBJECT = {};
 const EMPTY_ARRAY = [];
+const DEFAULT_TEAM_MODIFIERS = { widthMult: 1, depthMult: 1, pressBoost: 0 };
+const DEFAULT_BALL = { x: 0.5, y: 0.5 };
 const CW = 460;
 const CH = 580;
 const PX = 18;
@@ -79,7 +81,11 @@ export default function Index({
   useEffect(() => { enemiesRef.current = enemies; }, [enemies]);
 
   const [assignedRoles, setAssignedRoles] = useState({});
+  const [roleDuties, setRoleDuties] = useState({});
   const [activeStyleId, setActiveStyleId] = useState(null);
+  const [teamModifiers, setTeamModifiers] = useState(DEFAULT_TEAM_MODIFIERS);
+  const [enemyFId, setEnemyFId] = useState('');
+  const [ball, setBall] = useState(DEFAULT_BALL);
   const [overlays, setOverlays] = useState({ zone: true, pass: false });
   const [simSpd, setSimSpd] = useState(1);
   const [toastData, setToastData] = useState({ show: false, msg: '', col: '#0ea5e9' });
@@ -127,8 +133,19 @@ export default function Index({
   const { drawTool, setDrawTool, drawColor, setDrawColor, drawingPaths, setDrawingPaths, clearDrawings, undoDrawing, handleDrawStart, handleDrawMove, handleDrawEnd, redrawDrawings } = useDrawing();
   const startLoopRef = useRef(null);
   const renderPitchRef = useRef(null);
-  const { phase, triggerPhase: simTrigger, stopSim, startLoop, animRef, trajectories } = useSimulation(
-    players, setPlayers, enemies, setEnemies, assignedRoles, activeStyleId, simSpd, () => renderPitchRef.current?.(), curFId
+  const {
+    phase, isCycling, triggerPhase: simTrigger, toggleAutoCycle, stopSim, resetToBaseShape, startLoop, animRef, trajectories
+  } = useSimulation(
+    players, setPlayers, enemies, setEnemies, assignedRoles, activeStyleId, simSpd, () => renderPitchRef.current?.(), curFId,
+    {
+      activePresets,
+      activeFormations,
+      playerRoles,
+      enemyFId: enemyFId || null,
+      roleDuties,
+      teamModifiers,
+      ball,
+    }
   );
   useEffect(() => { startLoopRef.current = startLoop; }, [startLoop]);
 
@@ -142,7 +159,8 @@ export default function Index({
     players, setPlayers, assignedRoles, setAssignedRoles, setSelectedPlayer, setPendingRole,
     () => startLoopRef.current?.(),
     () => renderPitchRef.current?.(),
-    PX, PY, PW, PH
+    PX, PY, PW, PH,
+    { phase, ball: overlays.ball !== false ? ball : null, setBall }
   );
 
   const renderPitch = useCallback(() => {
@@ -210,22 +228,79 @@ export default function Index({
       });
     }
 
-    // Passing Lane Overlays
+    // Passing Lane Overlays (open vs blocked by opponent intercept shadow)
     if (overlays.pass) {
-      ctx.beginPath();
-      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
-      ctx.lineWidth = 1.5;
+      const blockers = enemiesRef.current || [];
+      const openPaths = [];
+      const blockedPaths = [];
       for (let i = 0; i < players.length; i++) {
         for (let j = i + 1; j < players.length; j++) {
           const dx = players[i].cx - players[j].cx;
           const dy = players[i].cy - players[j].cy;
           if (Math.hypot(dx, dy) < 160) {
-            ctx.moveTo(players[i].cx, players[i].cy);
-            ctx.lineTo(players[j].cx, players[j].cy);
+            const blocked = blockers.length > 0 && isPassLaneBlocked(
+              players[i].cx, players[i].cy,
+              players[j].cx, players[j].cy,
+              blockers, 18
+            );
+            (blocked ? blockedPaths : openPaths).push([players[i], players[j]]);
           }
         }
       }
-      ctx.stroke();
+      if (openPaths.length > 0) {
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 1.5;
+        openPaths.forEach(([a, b]) => { ctx.moveTo(a.cx, a.cy); ctx.lineTo(b.cx, b.cy); });
+        ctx.stroke();
+      }
+      if (blockedPaths.length > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.48)';
+        ctx.lineWidth = 1.6;
+        blockedPaths.forEach(([a, b]) => { ctx.moveTo(a.cx, a.cy); ctx.lineTo(b.cx, b.cy); });
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Compactness & Line Depth HUD during active phase
+    if (phase !== null) {
+      const outfield = players.filter(p => p.posType !== 'GK');
+      if (outfield.length >= 2) {
+        const minY = Math.min(...outfield.map(p => p.cy));
+        const maxY = Math.max(...outfield.map(p => p.cy));
+        const minX = Math.min(...outfield.map(p => p.cx));
+        const maxX = Math.max(...outfield.map(p => p.cx));
+        const depthM = Math.round(((maxY - minY) / PH) * 105);
+        const widthM = Math.round(((maxX - minX) / PW) * 68);
+
+        ctx.save();
+        ctx.setLineDash([3, 5]);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(PX, minY); ctx.lineTo(PX + PW, minY);
+        ctx.moveTo(PX, maxY); ctx.lineTo(PX + PW, maxY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const hudText = `Blok: ${depthM}x${widthM}m`;
+        ctx.font = '700 10px monospace';
+        const hudW = (typeof ctx.measureText === 'function' ? ctx.measureText(hudText).width : hudText.length * 6.5) + 12;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.fillRect(PX + PW - hudW - 6, PY + 6, hudW, 18);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(PX + PW - hudW - 6, PY + 6, hudW, 18);
+        ctx.fillStyle = '#bae6fd';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(hudText, PX + PW - 12, PY + 15);
+        ctx.restore();
+      }
     }
 
     // ── Tactical Run Trajectory Vectors ─────────────────────────────────────
@@ -317,12 +392,85 @@ export default function Index({
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 3]); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.font = '800 11.5px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = roleId ? '#ffffff' : 'rgba(255,255,255,.7)'; 
+      ctx.fillStyle = roleId ? '#ffffff' : 'rgba(255,255,255,.7)';
       ctx.fillText(p.rosterPlayerName || POS_LABEL[p.posType] || p.posType, p.cx, p.cy);
+
+      // Duty indicator badge (D / S / A) for assigned outfield players
+      if (roleId && p.posType !== 'GK') {
+        const dutyKey = roleDuties[p.id] || 'support';
+        const dutyMeta = DUTY_MODIFIERS[dutyKey] || DUTY_MODIFIERS.support;
+        const bx = p.cx + R * 0.72;
+        const by = p.cy - R * 0.72;
+        ctx.beginPath();
+        ctx.arc(bx, by, 6.2, 0, Math.PI * 2);
+        ctx.fillStyle = dutyMeta.color;
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.font = '800 8px monospace';
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(dutyMeta.short, bx, by + 0.3);
+      }
     });
+
+    // Interactive Match Football
+    if (overlays.ball !== false && ball) {
+      const bx = gx(ball.x);
+      const by = gy(ball.y);
+      const isBallDrag = dragPid === 'ball' && dragging;
+      const br = isBallDrag ? 9 : 7.5;
+
+      if (isBallDrag) {
+        ctx.beginPath();
+        ctx.arc(bx, by, br + 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+        ctx.fill();
+      }
+      // Pitch shadow
+      ctx.beginPath();
+      ctx.arc(bx + 1.5, by + 2, br + 0.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.fill();
+
+      // White ball sphere
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Classic pentagon + seam spokes
+      ctx.beginPath();
+      for (let i = 0; i <= 5; i++) {
+        const idx = i % 5;
+        const a = (idx * 2 * Math.PI) / 5 - Math.PI / 2;
+        const px = bx + Math.cos(a) * (br * 0.42);
+        const py = by + Math.sin(a) * (br * 0.42);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 5; i++) {
+        const a = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+        ctx.moveTo(bx + Math.cos(a) * (br * 0.42), by + Math.sin(a) * (br * 0.42));
+        ctx.lineTo(bx + Math.cos(a) * br, by + Math.sin(a) * br);
+      }
+      ctx.stroke();
+    }
+
     ctx.restore();
-  // trajRef is a ref so no need to include in dependency array — it's always current
-  }, [players, assignedRoles, overlays, dragRef, isLandscape]);
+  // trajRef & enemiesRef read latest simulation frames without stale closure
+  }, [players, assignedRoles, roleDuties, overlays, ball, phase, dragRef, isLandscape]);
 
   useEffect(() => { renderPitchRef.current = renderPitch; }, [renderPitch]);
 
@@ -335,7 +483,8 @@ export default function Index({
     allSaves, saveTacticToStorage, loadTacticFromStorage, deleteSaveFromStorage
   } = useTacticStorage({
     curFId, setCurFId, players, setPlayers, enemies, setEnemies, assignedRoles, setAssignedRoles,
-    activeStyleId, setActiveStyleId, overlays, setOverlays, drawingPaths, setDrawingPaths,
+    roleDuties, setRoleDuties, activeStyleId, setActiveStyleId, teamModifiers, setTeamModifiers,
+    enemyFId, setEnemyFId, ball, setBall, overlays, setOverlays, drawingPaths, setDrawingPaths,
     stopSim, showToast, scenario, serverTactics: savedTactics
   });
 
@@ -347,7 +496,7 @@ export default function Index({
   useEffect(() => { redrawDrawings(drawcRef.current); }, [zoom, drawingPaths, redrawDrawings]);
 
   const changeFormation = (fid) => {
-    stopSim(); setCurFId(fid); setAssignedRoles({}); setActiveStyleId(null);
+    stopSim(); setCurFId(fid); setAssignedRoles({}); setRoleDuties({}); setActiveStyleId(null); setTeamModifiers(DEFAULT_TEAM_MODIFIERS);
     const targetF = activeFormations[fid] || STATIC_FORMATIONS[fid];
     if (targetF) {
       setPlayers(targetF.players.map(p => ({ ...p, cx: gx(p.x), cy: gy(p.y) })));
@@ -364,13 +513,20 @@ export default function Index({
       setPlayers(targetF.players.map(p => ({ ...p, cx: gx(p.x), cy: gy(p.y) })));
     }
     setAssignedRoles({ ...style.roles });
+    setRoleDuties({});
+    const normMod = normalizeStyleModifier(style.modifiers || style.parameters);
+    setTeamModifiers(normMod
+      ? { widthMult: normMod.widthMult, depthMult: normMod.depthMult, pressBoost: normMod.pressBoost }
+      : DEFAULT_TEAM_MODIFIERS);
     setActiveStyleId(styleId);
     setIsStyleModalOpen(false);
     showToast(`Gaya bermain: ${style.name}`, '#16a34a');
   };
 
   const doFullReset = () => {
-    stopSim(); setAssignedRoles({});
+    stopSim(); setAssignedRoles({}); setRoleDuties({});
+    setActiveStyleId(null); setTeamModifiers(DEFAULT_TEAM_MODIFIERS);
+    setEnemyFId(''); setBall(DEFAULT_BALL);
     const baseF = activeFormations[curFId] || STATIC_FORMATIONS[curFId];
     if (baseF) {
       setPlayers(baseF.players.map(p => ({ ...p, cx: gx(p.x), cy: gy(p.y) })));
@@ -397,7 +553,7 @@ export default function Index({
       <Head title="Papan Taktik" />
       <Header
         curFId={curFId} changeFormation={changeFormation} activeStyleId={activeStyleId} setIsStyleModalOpen={setIsStyleModalOpen}
-        clearStyle={() => { setActiveStyleId(null); showToast('Gaya bermain dilepas', '#6b7280'); }}
+        clearStyle={() => { setActiveStyleId(null); setTeamModifiers(DEFAULT_TEAM_MODIFIERS); showToast('Gaya bermain dilepas', '#6b7280'); }}
         isSettingsOpen={isSettingsOpen} setIsSettingsOpen={setIsSettingsOpen}
         setIsAIChatOpen={setIsAIChatOpen}
         aiAssistantEnabled={aiAssistantEnabled}
@@ -411,7 +567,12 @@ export default function Index({
         drawTool={drawTool} dragId={dragUi.id} overTrash={dragUi.overTrash}
         isLandscape={isLandscape} getPointerCoords={getPointerCoords} onDown={onDown} onMove={onMove} onUp={onUp}
         onDrawStart={handleDrawStart} onDrawMove={handleDrawMove} onDrawEnd={handleDrawEnd}
-        phase={phase} triggerPhase={(ph) => simTrigger(ph, gx, gy)} simSpd={simSpd} setSimSpd={setSimSpd}
+        phase={phase} triggerPhase={(ph) => simTrigger(ph, gx, gy)}
+        resetBaseShape={() => resetToBaseShape(gx, gy)}
+        isCycling={isCycling} toggleAutoCycle={() => toggleAutoCycle(gx, gy)}
+        simSpd={simSpd} setSimSpd={setSimSpd}
+        enemyFId={enemyFId} setEnemyFId={setEnemyFId}
+        teamModifiers={teamModifiers} setTeamModifiers={setTeamModifiers}
         overlays={overlays} setOverlays={setOverlays} setZoom={setZoom}
         roster={roster} addPlayer={addPlayer} addPlayers={addPlayers} deletePlayer={deletePlayer}
         scenario={scenario}
@@ -433,6 +594,7 @@ export default function Index({
         isTutorialOpen={isTutorialOpen} setIsTutorialOpen={setIsTutorialOpen}
         selectedPlayer={selectedPlayer} setSelectedPlayer={setSelectedPlayer}
         pendingRole={pendingRole} setPendingRole={setPendingRole} setAssignedRoles={setAssignedRoles}
+        roleDuties={roleDuties} setRoleDuties={setRoleDuties}
         isStyleModalOpen={isStyleModalOpen} setIsStyleModalOpen={setIsStyleModalOpen}
         applyStyle={applyStyle} activeStyleId={activeStyleId} stylePresets={activePresets}
         isBrowserOpen={isBrowserOpen} setIsBrowserOpen={setIsBrowserOpen} playerRoles={playerRoles}

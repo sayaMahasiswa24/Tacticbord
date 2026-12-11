@@ -4,13 +4,19 @@ import { FORMATIONS } from '../data/tacticData';
 import { getLocalTactics, saveLocalTactic, deleteLocalTactic } from '../utils/localTacticsStorage';
 
 const DEFAULT_SERVER_TACTICS = [];
+const DEFAULT_MODIFIERS = { widthMult: 1, depthMult: 1 };
+const DEFAULT_BALL = { x: 0.5, y: 0.5 };
 
 export const useTacticStorage = ({
   curFId, setCurFId,
   players, setPlayers,
   enemies, setEnemies,
   assignedRoles, setAssignedRoles,
+  roleDuties, setRoleDuties,
   activeStyleId, setActiveStyleId,
+  teamModifiers, setTeamModifiers,
+  enemyFId, setEnemyFId,
+  ball, setBall,
   overlays, setOverlays,
   drawingPaths, setDrawingPaths,
   stopSim, showToast, scenario,
@@ -23,7 +29,6 @@ export const useTacticStorage = ({
   const [localSaves, setLocalSaves] = useState(() => getLocalTactics());
   const [deletedServerIds, setDeletedServerIds] = useState(() => new Set());
 
-  // Derive combined list without JSON.stringify or setState inside useEffect
   const allSaves = useMemo(() => {
     const serverList = (serverTactics || []).filter(s => !deletedServerIds.has(s.id));
     const serverMap = new Set(serverList.map(s => s.id));
@@ -45,35 +50,44 @@ export const useTacticStorage = ({
       return;
     }
 
-    const payload = {
+    const basePayload = {
       title: saveName.trim(),
       note: saveNote.trim(),
       formation: curFId,
-      players: players.map(p => ({ id: p.id, posType: p.posType, cx: p.cx, cy: p.cy, number: p.number, x: p.x, y: p.y })),
+      players: players.map(p => ({ id: p.id, posType: p.posType, side: p.side, cx: p.cx, cy: p.cy, number: p.number, x: p.x, y: p.y })),
       enemies,
       assignedRoles,
       activeStyleId,
       annotations: drawingPaths || [],
-      overlays,
+      overlays: { zone: Boolean(overlays?.zone), pass: Boolean(overlays?.pass) },
       scenarioLayers: scenario ? scenario.layers : []
     };
 
+    const localMeta = {
+      ...basePayload,
+      roleDuties: roleDuties || {},
+      teamModifiers: teamModifiers || DEFAULT_MODIFIERS,
+      enemyFId: enemyFId || '',
+      ball: ball || DEFAULT_BALL,
+      overlays,
+    };
+
     const saveOfflineFallback = (msg, col) => {
-      saveLocalTactic(payload);
+      saveLocalTactic(localMeta);
       setLocalSaves(getLocalTactics());
       closeSaveModal();
       showToast(msg, col);
     };
 
     try {
-      router.post('/tactics', payload, {
+      router.post('/tactics', basePayload, {
         preserveScroll: true,
         preserveState: true,
         onSuccess: (page) => {
           const updated = page?.props?.savedTactics || [];
-          const synced = updated.find(s => s.name === payload.title);
+          const synced = updated.find(s => s.name === basePayload.title);
           if (synced?.id) {
-            saveLocalTactic({ ...payload, id: synced.id, savedAt: synced.savedAt });
+            saveLocalTactic({ ...localMeta, id: synced.id, savedAt: synced.savedAt });
             setLocalSaves(getLocalTactics());
           }
           closeSaveModal();
@@ -102,8 +116,12 @@ export const useTacticStorage = ({
     setPlayers(mergedPlayers.length > 0 ? mergedPlayers : baseFormation.players.map(p => ({ ...p, cx: p.x, cy: p.y })));
     setEnemies(save.enemies || []);
     setAssignedRoles(save.assignedRoles || {});
+    setRoleDuties?.(save.roleDuties || {});
     setActiveStyleId(save.activeStyleId || null);
-    setOverlays(save.overlays || { zone: true, pass: false });
+    setTeamModifiers?.(save.teamModifiers || DEFAULT_MODIFIERS);
+    setEnemyFId?.(save.enemyFId || '');
+    setBall?.(save.ball || DEFAULT_BALL);
+    setOverlays({ zone: true, pass: false, ball: true, ...(save.overlays || {}) });
     if (setDrawingPaths) {
       setDrawingPaths(save.annotations || []);
     }

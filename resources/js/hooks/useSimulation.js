@@ -1,7 +1,10 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { getRole, computePlayerTarget, ease } from '../utils/helpers';
-import { STYLE_PRESETS, FORMATIONS, ROLE_MASTER } from '../data/tacticData';
+import { getRole, computePlayerTarget, ease, normalizeStyleModifier } from '../utils/helpers';
+import { STYLE_PRESETS, FORMATIONS } from '../data/tacticData';
 import { getAdaptiveEnemy } from '../utils/matchupEngine';
+
+const EMPTY_OPTIONS = {};
+const CYCLE_PHASES = ['possession', 'transition_neg', 'defense', 'transition_pos'];
 
 const getKickoffY = (posType) => {
   switch (posType) {
@@ -44,22 +47,87 @@ function sampleWaypointPath(d, elapsed) {
   };
 }
 
-export const useSimulation = (players, setPlayers, enemies, setEnemies, assignedRoles, activeStyleId, simSpd, renderPitch, curFId) => {
+function appendFinalWaypoint(canvasWaypoints, targetX, targetY, easing) {
+  if (!canvasWaypoints || canvasWaypoints.length === 0) return canvasWaypoints;
+  const lastWp = canvasWaypoints[canvasWaypoints.length - 1];
+  if (Math.abs(lastWp.x - targetX) > 1 || Math.abs(lastWp.y - targetY) > 1) {
+    const extended = [...canvasWaypoints, { x: targetX, y: targetY, easing, ratio: 0.05 }];
+    const sum = extended.reduce((acc, wp) => acc + wp.ratio, 0);
+    return extended.map(wp => ({ ...wp, ratio: wp.ratio / sum }));
+  }
+  return canvasWaypoints;
+}
+
+function stepEntityPosition(entity, d, elapsedSec) {
+  if (!d) return { next: entity, running: false };
+  const prog = d.dr <= 0 ? 1 : Math.max(0, Math.min(1, (elapsedSec - d.dl) / d.dr));
+  const stillRunning = prog < 1;
+
+  if (d.waypoints && d.waypoints.length > 0) {
+    const pos = sampleWaypointPath(d, prog);
+    return { next: { ...entity, cx: pos.cx, cy: pos.cy }, running: stillRunning };
+  }
+  const eased = ease(prog, d.e);
+  return {
+    next: {
+      ...entity,
+      cx: d.sx + (d.tx - d.sx) * eased,
+      cy: d.sy + (d.ty - d.sy) * eased,
+    },
+    running: stillRunning,
+  };
+}
+
+export const useSimulation = (
+  players, setPlayers, enemies, setEnemies,
+  assignedRoles, activeStyleId, simSpd, renderPitch, curFId,
+  options = EMPTY_OPTIONS
+) => {
+  const {
+    activePresets = null,
+    activeFormations = null,
+    playerRoles = null,
+    enemyFId = null,
+    roleDuties = null,
+    teamModifiers = null,
+    ball = null,
+  } = options;
+
   const [phase, setPhase] = useState(null);
   const [trajectories, setTrajectories] = useState({});
+  const [isCycling, setIsCycling] = useState(false);
+
   const animRef = useRef({ pAnim: {}, eAnim: {}, running: false, start: null, rafId: null, curPlayers: [], curEnemies: [] });
   const renderPitchRef = useRef(renderPitch);
+  const basePlayersRef = useRef(null);
+  const cycleTimerRef = useRef(null);
+  const triggerPhaseRef = useRef(null);
 
   useEffect(() => {
     renderPitchRef.current = renderPitch;
   }, [renderPitch]);
+
+  // Snapshot base formation positions whenever idle (Base Shape)
+  useEffect(() => {
+    if (phase === null) {
+      basePlayersRef.current = players.map(p => ({ ...p }));
+    }
+  }, [phase, players]);
+
+  const clearCycleTimer = useCallback(() => {
+    if (cycleTimerRef.current) {
+      clearTimeout(cycleTimerRef.current);
+      cycleTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => () => {
     if (animRef.current.rafId) {
       cancelAnimationFrame(animRef.current.rafId);
       animRef.current.rafId = null;
     }
-  }, []);
+    clearCycleTimer();
+  }, [clearCycleTimer]);
 
   const startLoop = useCallback(() => {
     if (animRef.current.rafId) return;
@@ -72,44 +140,19 @@ export const useSimulation = (players, setPlayers, enemies, setEnemies, assigned
         let done = true;
 
         const nextPlayers = (animRef.current.curPlayers || []).map(p => {
-          const d = animRef.current.pAnim[p.id];
-          if (!d) return p;
-          const prog = d.dr <= 0 ? 1 : Math.max(0, Math.min(1, (el - d.dl) / d.dr));
-          if (prog < 1) done = false;
-          const elapsed = ease(prog, d.e);
-
-          if (d.waypoints && d.waypoints.length > 0) {
-            const pos = sampleWaypointPath(d, elapsed);
-            return { ...p, cx: pos.cx, cy: pos.cy };
-          }
-          return {
-            ...p,
-            cx: d.sx + (d.tx - d.sx) * elapsed,
-            cy: d.sy + (d.ty - d.sy) * elapsed,
-          };
+          const { next, running } = stepEntityPosition(p, animRef.current.pAnim[p.id], el);
+          if (running) done = false;
+          return next;
         });
 
         const nextEnemies = (animRef.current.curEnemies || []).map(ep => {
-          const d = animRef.current.eAnim[ep.id];
-          if (!d) return ep;
-          const prog = d.dr <= 0 ? 1 : Math.max(0, Math.min(1, (el - d.dl) / d.dr));
-          if (prog < 1) done = false;
-          const elapsed = ease(prog, d.e);
-
-          if (d.waypoints && d.waypoints.length > 0) {
-            const pos = sampleWaypointPath(d, elapsed);
-            return { ...ep, cx: pos.cx, cy: pos.cy };
-          }
-          return {
-            ...ep,
-            cx: d.sx + (d.tx - d.sx) * elapsed,
-            cy: d.sy + (d.ty - d.sy) * elapsed,
-          };
+          const { next, running } = stepEntityPosition(ep, animRef.current.eAnim[ep.id], el);
+          if (running) done = false;
+          return next;
         });
 
         animRef.current.curPlayers = nextPlayers;
         animRef.current.curEnemies = nextEnemies;
-        // setPlayers/setEnemies triggers Index's renderPitch effect once per frame
         setPlayers(nextPlayers);
         setEnemies(nextEnemies);
         if (done) animRef.current.running = false; else need = true;
@@ -121,91 +164,90 @@ export const useSimulation = (players, setPlayers, enemies, setEnemies, assigned
     animRef.current.rafId = requestAnimationFrame(loop);
   }, [setPlayers, setEnemies]);
 
-  const triggerPhase = useCallback((ph, gx, gy) => {
+  const runPhase = useCallback((ph, gx, gy) => {
     setPhase(ph);
-    const styleMod = activeStyleId ? STYLE_PRESETS[activeStyleId]?.modifiers : null;
+    const presetsRegistry = activePresets || STYLE_PRESETS;
+    const formationsRegistry = activeFormations || FORMATIONS;
+    const rawPresetMod = activeStyleId
+      ? (presetsRegistry[activeStyleId]?.modifiers || presetsRegistry[activeStyleId]?.parameters)
+      : null;
+    const normPreset = normalizeStyleModifier(rawPresetMod);
+    const styleMod = (normPreset || teamModifiers)
+      ? {
+          widthMult: (normPreset?.widthMult ?? 1) * (teamModifiers?.widthMult ?? 1),
+          depthMult: (normPreset?.depthMult ?? 1) * (teamModifiers?.depthMult ?? 1),
+          tempoMult: normPreset?.tempoMult ?? 1,
+          pressBoost: normPreset?.pressBoost ?? 0,
+        }
+      : null;
+
     const pAnim = {};
     const eAnim = {};
     const newTrajectories = {};
+
     let enemyPhase = 'defense';
     if (ph === 'defense') enemyPhase = 'possession';
-    if (ph === 'transition_plus') enemyPhase = 'transition_minus';
-    if (ph === 'transition_minus') enemyPhase = 'transition_plus';
-    const { enemyPlayers, enemyRoles } = getAdaptiveEnemy(curFId, assignedRoles, FORMATIONS);
+    if (ph === 'transition_pos') enemyPhase = 'transition_neg';
+    if (ph === 'transition_neg') enemyPhase = 'transition_pos';
+
+    const { enemyPlayers, enemyRoles } = getAdaptiveEnemy(
+      curFId,
+      assignedRoles,
+      formationsRegistry,
+      enemyFId,
+      playerRoles
+    );
 
     const nextPlayers = players.map(p => {
-      const r = getRole(assignedRoles[p.id]);
-      const t = computePlayerTarget(p, r, ph, styleMod);
+      const r = getRole(assignedRoles[p.id], playerRoles);
+      const t = computePlayerTarget(p, r, ph, styleMod, {
+        duty: roleDuties?.[p.id] || 'support',
+        ball,
+      });
       const startX = p.cx !== undefined ? p.cx : gx(p.x);
       const startY = p.cy !== undefined ? p.cy : gy(p.y);
+      const targetX = gx(t.x);
+      const targetY = gy(t.y);
 
-      let canvasWaypoints = null;
-      if (t.waypoints && t.waypoints.length > 0) {
-        canvasWaypoints = t.waypoints.map(wp => ({
-          x: gx(wp.x),
-          y: gy(wp.y),
-          easing: wp.easing,
-          ratio: wp.ratio,
-        }));
-        const lastWp = canvasWaypoints[canvasWaypoints.length - 1];
-        if (Math.abs(lastWp.x - gx(t.x)) > 1 || Math.abs(lastWp.y - gy(t.y)) > 1) {
-          canvasWaypoints.push({ x: gx(t.x), y: gy(t.y), easing: t.easing, ratio: 0.05 });
-          const sum = canvasWaypoints.reduce((acc, wp) => acc + wp.ratio, 0);
-          canvasWaypoints = canvasWaypoints.map(wp => ({ ...wp, ratio: wp.ratio / sum }));
-        }
-      }
+      let canvasWaypoints = t.waypoints?.length > 0
+        ? t.waypoints.map(wp => ({ x: gx(wp.x), y: gy(wp.y), easing: wp.easing, ratio: wp.ratio }))
+        : null;
+      canvasWaypoints = appendFinalWaypoint(canvasWaypoints, targetX, targetY, t.easing);
 
       pAnim[p.id] = {
         sx: startX, sy: startY,
-        tx: gx(t.x), ty: gy(t.y),
+        tx: targetX, ty: targetY,
         dl: t.delay / simSpd, dr: t.duration / simSpd, e: t.easing,
         waypoints: canvasWaypoints,
       };
 
-      if (canvasWaypoints && canvasWaypoints.length > 0) {
-        newTrajectories[p.id] = {
-          startX,
-          startY,
-          waypoints: canvasWaypoints,
-          finalX: gx(t.x),
-          finalY: gy(t.y),
-        };
-      } else {
-        newTrajectories[p.id] = {
-          startX,
-          startY,
-          waypoints: [{ x: gx(t.x), y: gy(t.y), easing: t.easing, ratio: 1 }],
-          finalX: gx(t.x),
-          finalY: gy(t.y),
-          simple: true,
-        };
-      }
+      newTrajectories[p.id] = canvasWaypoints && canvasWaypoints.length > 0
+        ? { startX, startY, waypoints: canvasWaypoints, finalX: targetX, finalY: targetY }
+        : { startX, startY, waypoints: [{ x: targetX, y: targetY, easing: t.easing, ratio: 1 }], finalX: targetX, finalY: targetY, simple: true };
 
       return { ...p, cx: startX, cy: startY };
     });
 
+    const enemyBall = ball ? { x: 1 - ball.x, y: 1 - ball.y } : null;
     const nextEnemies = enemyPlayers.map(ep => {
-      const enemyRoleId = enemyRoles[ep.id];
-      const enemyRoleObj = ROLE_MASTER.find(r => r.id === enemyRoleId);
-      const dummyP = { ...ep, x: 1 - ep.x, y: 1 - ep.y, side: ep.side === 'left' ? 'right' : ep.side === 'right' ? 'left' : 'center' };
-      const t = computePlayerTarget(dummyP, enemyRoleObj, enemyPhase, null);
+      const enemyRoleObj = getRole(enemyRoles[ep.id], playerRoles);
+      // ep already holds formation-space side; un-mirror only x/y without inverting side
+      const dummyP = { ...ep, x: 1 - ep.x, y: 1 - ep.y };
+      const t = computePlayerTarget(dummyP, enemyRoleObj, enemyPhase, null, { ball: enemyBall });
       const prevE = enemies.find(e => e.id === ep.id);
       const startX = (phase !== null && prevE && prevE.cx !== undefined) ? prevE.cx : gx(ep.x);
       const startY = (phase !== null && prevE && prevE.cy !== undefined) ? prevE.cy : gy(1 - getKickoffY(ep.posType));
+      const targetX = gx(1 - t.x);
+      const targetY = gy(1 - t.y);
 
-      let canvasWaypoints = null;
-      if (t.waypoints && t.waypoints.length > 0) {
-        canvasWaypoints = t.waypoints.map(wp => ({
-          x: gx(1 - wp.x),
-          y: gy(1 - wp.y),
-          easing: wp.easing,
-          ratio: wp.ratio,
-        }));
-      }
+      let canvasWaypoints = t.waypoints?.length > 0
+        ? t.waypoints.map(wp => ({ x: gx(1 - wp.x), y: gy(1 - wp.y), easing: wp.easing, ratio: wp.ratio }))
+        : null;
+      canvasWaypoints = appendFinalWaypoint(canvasWaypoints, targetX, targetY, t.easing);
 
       eAnim[ep.id] = {
         sx: startX, sy: startY,
-        tx: gx(1 - t.x), ty: gy(1 - t.y),
+        tx: targetX, ty: targetY,
         dl: t.delay / simSpd, dr: t.duration / simSpd, e: t.easing,
         waypoints: canvasWaypoints,
       };
@@ -222,9 +264,25 @@ export const useSimulation = (players, setPlayers, enemies, setEnemies, assigned
     animRef.current.start = null;
     animRef.current.running = true;
     startLoop();
-  }, [players, enemies, phase, assignedRoles, activeStyleId, simSpd, startLoop, curFId, setPlayers, setEnemies]);
+  }, [
+    players, enemies, phase, assignedRoles, activeStyleId, simSpd, startLoop, curFId,
+    setPlayers, setEnemies, activePresets, activeFormations, playerRoles, enemyFId,
+    roleDuties, teamModifiers, ball
+  ]);
+
+  useEffect(() => {
+    triggerPhaseRef.current = runPhase;
+  }, [runPhase]);
+
+  const triggerPhase = useCallback((ph, gx, gy) => {
+    clearCycleTimer();
+    setIsCycling(false);
+    runPhase(ph, gx, gy);
+  }, [clearCycleTimer, runPhase]);
 
   const stopSim = useCallback(() => {
+    clearCycleTimer();
+    setIsCycling(false);
     animRef.current.running = false;
     if (animRef.current.rafId) {
       cancelAnimationFrame(animRef.current.rafId);
@@ -234,7 +292,53 @@ export const useSimulation = (players, setPlayers, enemies, setEnemies, assigned
     setEnemies([]);
     setTrajectories({});
     renderPitchRef.current?.();
-  }, [setEnemies]);
+  }, [clearCycleTimer, setEnemies]);
 
-  return { phase, triggerPhase, stopSim, startLoop, animRef, trajectories };
+  const resetToBaseShape = useCallback((gx, gy) => {
+    clearCycleTimer();
+    setIsCycling(false);
+    animRef.current.running = false;
+    if (animRef.current.rafId) {
+      cancelAnimationFrame(animRef.current.rafId);
+      animRef.current.rafId = null;
+    }
+    setPhase(null);
+    setEnemies([]);
+    setTrajectories({});
+    const base = basePlayersRef.current;
+    if (base && base.length > 0) {
+      setPlayers(base.map(p => ({ ...p, cx: gx(p.x), cy: gy(p.y) })));
+    }
+    renderPitchRef.current?.();
+  }, [clearCycleTimer, setEnemies, setPlayers]);
+
+  const toggleAutoCycle = useCallback((gx, gy) => {
+    if (isCycling) {
+      clearCycleTimer();
+      setIsCycling(false);
+      return;
+    }
+    clearCycleTimer();
+    setIsCycling(true);
+
+    let stepIdx = 0;
+    const advance = () => {
+      triggerPhaseRef.current?.(CYCLE_PHASES[stepIdx % CYCLE_PHASES.length], gx, gy);
+      stepIdx += 1;
+      cycleTimerRef.current = setTimeout(advance, Math.max(1200, 2600 / simSpd));
+    };
+    advance();
+  }, [isCycling, clearCycleTimer, simSpd]);
+
+  return {
+    phase,
+    isCycling,
+    triggerPhase,
+    toggleAutoCycle,
+    stopSim,
+    resetToBaseShape,
+    startLoop,
+    animRef,
+    trajectories,
+  };
 };
