@@ -8,6 +8,7 @@ use App\Models\SavedTactic;
 use Database\Seeders\TacticalSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class TacticalBoardTest extends TestCase
@@ -204,5 +205,35 @@ class TacticalBoardTest extends TestCase
             'app.env' => $originalEnv,
             'database.connections.sqlite.database' => $originalDb,
         ]);
+    }
+
+    public function test_vercel_api_entrypoint_preserves_api_prefix_for_health_and_v1_routes(): void
+    {
+        foreach (['/api/health', '/api/v1/master-data'] as $uri) {
+            $script = sprintf(
+                "\$_SERVER['REMOTE_ADDR']='127.0.0.1'; \$_SERVER['REQUEST_METHOD']='GET'; \$_SERVER['REQUEST_URI']=%s; \$_SERVER['SCRIPT_NAME']='/api/index.php'; \$_SERVER['PHP_SELF']='/api/index.php'; \$_SERVER['ORIG_SCRIPT_NAME']='/api/index.php'; \$_SERVER['SCRIPT_FILENAME']=%s; \$_SERVER['HTTP_HOST']='tacticbord.vercel.app'; \$_SERVER['HTTPS']='on'; require %s;",
+                var_export($uri, true),
+                var_export(base_path('api/index.php'), true),
+                var_export(base_path('api/index.php'), true)
+            );
+
+            $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
+                'DB_CONNECTION' => 'sqlite',
+                'DB_DATABASE' => database_path('database.sqlite'),
+                'CACHE_STORE' => 'array',
+                'SESSION_DRIVER' => 'array',
+            ]);
+            $process->mustRun();
+
+            $decoded = json_decode($process->getOutput(), true);
+            $this->assertIsArray($decoded, "Expected JSON response for {$uri}, got: ".$process->getOutput());
+
+            if ($uri === '/api/health') {
+                $this->assertArrayHasKey('status', $decoded);
+            } else {
+                $this->assertTrue($decoded['success'] ?? false);
+                $this->assertArrayHasKey('formations', $decoded['data'] ?? []);
+            }
+        }
     }
 }

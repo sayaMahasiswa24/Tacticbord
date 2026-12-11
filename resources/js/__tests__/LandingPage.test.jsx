@@ -32,6 +32,9 @@ describe('LandingPage (LandingIndex)', () => {
     const bottomCtaBtn = screen.getByRole('link', { name: /Open TacticBoard/i });
     expect(bottomCtaBtn).toBeInTheDocument();
     expect(bottomCtaBtn).toHaveAttribute('href', '/board');
+
+    expect(screen.getByRole('link', { name: /Open Tactic Canvas/i })).toHaveAttribute('href', '/board');
+    expect(screen.getByRole('button', { name: /Install Offline App/i })).toBeInTheDocument();
   });
 
   it('renders all 4 feature cards correctly', () => {
