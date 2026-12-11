@@ -10,8 +10,8 @@ const SaveTacticModal = ({ isSaveOpen, setIsSaveOpen, saveName, setSaveName, sav
           <button className="mclose" onClick={() => setIsSaveOpen(false)}>&#x2715;</button>
         </div>
         <div className="mb">
-          <div className="save-input-row"><label>Nama taktik</label><input type="text" value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="cth: High Press 4-3-3" maxLength={60} /></div>
-          <div className="save-input-row"><label>Catatan (opsional)</label><input type="text" value={saveNote} onChange={(e) => setSaveNote(e.target.value)} placeholder="cth: Untuk lawan bertahan rendah" /></div>
+          <div className="save-input-row"><label htmlFor="save-tactic-name">Nama taktik</label><input id="save-tactic-name" name="title" type="text" value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="cth: High Press 4-3-3" maxLength={60} /></div>
+          <div className="save-input-row"><label htmlFor="save-tactic-note">Catatan (opsional)</label><input id="save-tactic-note" name="note" type="text" value={saveNote} onChange={(e) => setSaveNote(e.target.value)} placeholder="cth: Untuk lawan bertahan rendah" /></div>
         </div>
         <div className="mf"><button onClick={() => setIsSaveOpen(false)}>Batal</button><button className="ok" onClick={saveTacticToStorage}><i className="ti ti-device-floppy"></i> Simpan</button></div>
       </div>

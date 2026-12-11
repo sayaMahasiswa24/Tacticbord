@@ -187,7 +187,7 @@ export default function LandingIndex() {
                     </div>
 
                     <div className="landing-mockup-wrapper">
-                        <Link href="/board" title="Klik untuk membuka papan taktik interaktif">
+                        <Link href="/board" title="Click to open interactive tactical board">
                             <img
                                 src={mockupShowcase}
                                 alt="Showcase"
@@ -196,7 +196,7 @@ export default function LandingIndex() {
                             />
                         </Link>
                         <Link href="/board" className="landing-mockup-overlay-badge">
-                            <span>Buka Kanvas Taktik</span>
+                            <span>Open Tactic Canvas</span>
                             <span>↗</span>
                         </Link>
                     </div>

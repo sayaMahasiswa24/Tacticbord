@@ -153,6 +153,9 @@ const RightSidebar = ({
                 <div className="sb-section-label">Tambah Pemain</div>
                 <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <input 
+                    id="roster-player-name"
+                    name="roster_player_name"
+                    aria-label="Nama Pemain"
                     type="text" 
                     placeholder="Nama Pemain" 
                     value={name} 
@@ -162,22 +165,25 @@ const RightSidebar = ({
                   />
                   <div style={{ display: 'flex', gap: '6px' }}>
                     <input 
+                      id="roster-player-number"
+                      name="roster_player_number"
+                      aria-label="Nomor Punggung"
                       type="number" 
                       placeholder="No." 
                       value={number} 
                       onChange={e => setNumber(e.target.value)}
                       style={{ flex: 1, padding: '6px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg3)', color: 'var(--txt)' }}
                     />
-                    <select value={foot} onChange={e => setFoot(e.target.value)} style={{ flex: 1.5, padding: '6px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg3)', color: 'var(--txt)' }}>
+                    <select id="roster-player-foot" name="roster_player_foot" aria-label="Kaki dominan" value={foot} onChange={e => setFoot(e.target.value)} style={{ flex: 1.5, padding: '6px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg3)', color: 'var(--txt)' }}>
                       <option value="kanan">Kanan</option>
                       <option value="kiri">Kiri</option>
                     </select>
                   </div>
                   <div style={{ display: 'flex', gap: '6px' }}>
-                    <select value={position} onChange={e => setPosition(e.target.value)} style={{ flex: 1, padding: '6px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg3)', color: 'var(--txt)' }}>
+                    <select id="roster-player-position" name="roster_player_position" aria-label="Posisi pemain" value={position} onChange={e => setPosition(e.target.value)} style={{ flex: 1, padding: '6px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg3)', color: 'var(--txt)' }}>
                       {POSITIONS.map(p => <option key={p} value={p}>{p}</option>)}
                     </select>
-                    <select value={squad} onChange={e => setSquad(e.target.value)} style={{ flex: 1.5, padding: '6px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg3)', color: 'var(--txt)' }}>
+                    <select id="roster-player-squad" name="roster_player_squad" aria-label="Skuad pemain" value={squad} onChange={e => setSquad(e.target.value)} style={{ flex: 1.5, padding: '6px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg3)', color: 'var(--txt)' }}>
                       <option value="Utama">Utama</option>
                       <option value="Cadangan">Cadangan</option>
                     </select>
@@ -210,6 +216,9 @@ const RightSidebar = ({
                     </button>
                   </div>
                   <input 
+                    id="roster-import-csv"
+                    name="roster_import_csv"
+                    aria-label="Import CSV Roster"
                     type="file" 
                     accept=".csv" 
                     ref={fileInputRef} 

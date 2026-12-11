@@ -74,6 +74,12 @@ body {
   gap: 8px;
 }
 
+.logo-img {
+  height: 32px;
+  width: auto;
+  object-fit: contain;
+}
+
 .logo-icon {
   width: 32px;
   height: 32px;
@@ -138,6 +144,35 @@ body {
   align-items: center;
   gap: 6px;
   position: relative;
+}
+
+.offline-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.hbtn.install-pwa-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(14, 165, 233, 0.25);
+  color: #38bdf8;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 .hbtn {
@@ -1357,15 +1392,15 @@ canvas#drawc.pen-active {
 
 /* ── Pitch Area (Mobile Portrait) ── */
 .pitch-col {
-  /* Beri ruang untuk bottom bar + safe area (notch Android/iOS) */
-  padding: 4px 4px calc(88px + env(safe-area-inset-bottom, 0px));
+  /* Sisakan ruang aman untuk kedua sidebar terlipat & bottom bar + safe area */
+  padding: 4px 42px calc(104px + env(safe-area-inset-bottom, 0px));
 }
 
 /* ── Left Sidebar (Mobile Portrait) ── */
 .pitch-sidebar {
-  left: 6px;
-  border-radius: 16px;
-  padding: 6px;
+  left: 4px;
+  border-radius: 14px;
+  padding: 4px;
 }
 
 .pitch-sidebar.expanded {
@@ -1374,15 +1409,15 @@ canvas#drawc.pen-active {
 }
 
 .pitch-sidebar.collapsed {
-  width: 44px;
-  padding: 6px 4px;
+  width: 34px;
+  padding: 4px 2px;
 }
 
 /* ── Right Sidebar (Mobile Portrait) ── */
 .right-sidebar {
-  right: 6px;
-  border-radius: 16px;
-  padding: 6px;
+  right: 4px;
+  border-radius: 14px;
+  padding: 4px;
 }
 
 .right-sidebar.expanded {
@@ -1391,15 +1426,15 @@ canvas#drawc.pen-active {
 }
 
 .right-sidebar.collapsed {
-  width: 44px;
-  padding: 6px 4px;
+  width: 34px;
+  padding: 4px 2px;
 }
 
 /* ── Sidebar Controls — touch target 44px ── */
 .sb-toggle {
-  width: 44px;
-  height: 44px;
-  font-size: 16px;
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
 }
 
 .sb-phase-btn {
@@ -1451,6 +1486,45 @@ canvas#drawc.pen-active {
   padding: 6px 8px;
   gap: 6px;
   flex-wrap: nowrap;
+}
+
+@media (max-width: 560px) {
+  .header {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .hbtn {
+    padding: 0 9px;
+    min-height: 38px;
+  }
+
+  .hbtn.install-pwa-btn {
+    padding: 0 9px;
+  }
+
+  .install-pwa-label {
+    display: none;
+  }
+
+  .bottombar {
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 22px;
+    gap: 4px;
+  }
+
+  .bottombar .bb-group {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: center;
+    overflow: visible;
+    gap: 3px;
+  }
+
+  .bottombar .bb-divider {
+    display: none;
+  }
 }
 
 .pen-btn {
@@ -1585,6 +1659,10 @@ canvas#drawc.pen-active {
   .header {
     padding: 10px 16px;
     gap: 12px;
+  }
+
+  .logo-img {
+    height: 40px;
   }
 
   .logo-text {

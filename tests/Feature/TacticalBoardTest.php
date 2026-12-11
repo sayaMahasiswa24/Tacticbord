@@ -36,6 +36,7 @@ class TacticalBoardTest extends TestCase
         $response = $this->get('/board');
 
         $response->assertStatus(200);
+        $this->assertStringStartsWith('<!DOCTYPE html>', (string) $response->getContent());
 
         $response->assertInertia(fn (Assert $page) => $page
             ->component('TacticalBoard/Index')
@@ -161,8 +162,9 @@ class TacticalBoardTest extends TestCase
 
     public function test_it_returns_healthy_diagnostics_on_health_endpoint(): void
     {
-        $response = $this->getJson('/api/health');
+        $response = $this->get('/api/health');
         $response->assertStatus(200);
+        $response->assertHeader('Content-Type', 'application/json');
         $response->assertJsonStructure([
             'status',
             'timestamp',

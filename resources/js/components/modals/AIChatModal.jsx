@@ -19,7 +19,7 @@ const AIChatModal = ({ isAIChatOpen, setIsAIChatOpen, chatHistory, chatInput, se
           {chatBusy && <div className="chat-loading"><div className="chat-spinner"></div><span>Menganalisis...</span></div>}
         </div>
         <div className="chat-input-row">
-          <textarea rows={1} value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Tulis pertanyaan taktikmu..." onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); } }} />
+          <textarea id="ai-chat-input" name="ai_chat_input" aria-label="Tulis pertanyaan taktikmu" rows={1} value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Tulis pertanyaan taktikmu..." onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); } }} />
           <button className="chat-send-btn" disabled={chatBusy} onClick={() => sendChatMessage()}><i className="ti ti-send"></i></button>
         </div>
       </div>
