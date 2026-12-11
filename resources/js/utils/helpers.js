@@ -11,6 +11,13 @@ export const DUTY_MODIFIERS = {
   attack:  { depthOffset: 0.06,  widthMult: 1.04, label: 'Attack',  short: 'A', color: '#f59e0b' },
 };
 
+export const PLAYER_INSTRUCTIONS = {
+  hold:   { id: 'hold',   label: 'Tahan Posisi', short: 'HLD' },
+  invert: { id: 'invert', label: 'Masuk Tengah', short: 'INV' },
+  wider:  { id: 'wider',  label: 'Melebar',      short: 'WID' },
+  roam:   { id: 'roam',   label: 'Bebas Ruang',  short: 'ROM' },
+};
+
 const clampPitch = (v) => Math.max(0.04, Math.min(0.96, v));
 
 export function normalizeStyleModifier(styleModifier) {
@@ -149,6 +156,18 @@ export function computePlayerTarget(player, role, phase, styleModifier, options 
     ? normMod.pressBoost * 0.70
     : 0;
 
+  if (options.phasePin && typeof options.phasePin.x === 'number' && typeof options.phasePin.y === 'number') {
+    const duration = (phaseData ? phaseData.move_duration_sec : 0.65) * (normMod?.tempoMult ?? 1);
+    return {
+      x: clampPitch(options.phasePin.x),
+      y: clampPitch(options.phasePin.y),
+      delay: 0.05,
+      duration,
+      easing: 'ease-out',
+      waypoints: null,
+    };
+  }
+
   if (!role || player.posType === 'GK') {
     let y = 0.91;
     if (role) {
@@ -200,6 +219,31 @@ export function computePlayerTarget(player, role, phase, styleModifier, options 
     x += dxBall * shiftFactor;
   }
 
+  // Individual FM24 tactical instructions override phase shape
+  const instr = Array.isArray(options.instructions) ? options.instructions : [];
+  const isPossPhase = phase === 'possession' || phase === 'transition_pos';
+  if (instr.length > 0 && isPossPhase) {
+    if (instr.includes('hold')) {
+      y = Math.max(y, Math.max(0.68, (player.y ?? 0.75) - 0.05));
+      waypoints = null;
+    }
+    if (instr.includes('invert') && phase === 'possession') {
+      const targetHalf = player.x < 0.45 ? 0.33 : player.x > 0.55 ? 0.67 : 0.50;
+      x = x * 0.35 + targetHalf * 0.65;
+      waypoints = null;
+    }
+    if (instr.includes('wider') && phase === 'possession') {
+      const targetWing = player.x <= 0.5 ? 0.08 : 0.92;
+      x = x * 0.35 + targetWing * 0.65;
+      waypoints = null;
+    }
+    if (instr.includes('roam')) {
+      y -= 0.05;
+      if (player.x < 0.45) x += 0.05;
+      else if (player.x > 0.55) x -= 0.05;
+    }
+  }
+
   if (normMod) {
     x = 0.50 + (x - 0.50) * normMod.widthMult;
     y = 0.90 - (0.90 - y) * normMod.depthMult;
@@ -239,4 +283,67 @@ export function isPassLaneBlocked(ax, ay, bx, by, blockers, radius = 18) {
     }
   }
   return false;
+}
+
+export function detectFormationCode(players) {
+  const outfield = (players || []).filter(p => p.posType !== 'GK');
+  if (outfield.length === 0) return 'Custom';
+  const sorted = [...outfield].sort((a, b) => b.y - a.y);
+  const lines = [];
+  for (const p of sorted) {
+    const last = lines[lines.length - 1];
+    if (!last || Math.abs(last.anchorY - p.y) > 0.125) {
+      lines.push({ anchorY: p.y, sumY: p.y, count: 1 });
+    } else {
+      last.count += 1;
+      last.sumY += p.y;
+      last.anchorY = last.sumY / last.count;
+    }
+  }
+  return lines.map(l => l.count).join('-');
+}
+
+export function analyzeTacticalShape(
+  players,
+  assignedRoles = {},
+  roleDuties = {},
+  playerInstructions = {},
+  phase = null
+) {
+  const outfield = (players || []).filter(p => p.posType !== 'GK');
+  if (outfield.length === 0) {
+    return { restDefenseCount: 0, leftCount: 0, rightCount: 0, lineGapM: 0, warnings: [] };
+  }
+
+  let restDefenseCount = 0;
+  let leftCount = 0;
+  let rightCount = 0;
+  let minY = 1;
+  let maxY = 0;
+
+  for (const p of outfield) {
+    const duty = roleDuties[p.id] || 'support';
+    const instr = playerInstructions[p.id] || [];
+    const roleId = assignedRoles[p.id];
+    const staysBack =
+      instr.includes('hold') ||
+      duty === 'defend' ||
+      (p.y >= 0.72 && roleId !== 'libero' && duty !== 'attack') ||
+      (p.posType === 'DM' && duty !== 'attack' && !instr.includes('roam'));
+
+    if (staysBack) restDefenseCount += 1;
+    if (p.x < 0.26) leftCount += 1;
+    if (p.x > 0.74) rightCount += 1;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+
+  const lineGapM = Math.round((maxY - minY) * 105);
+  const warnings = [];
+  if (restDefenseCount < 3) warnings.push(`Rest defence tipis (${restDefenseCount}/3+ bertahan)`);
+  if (leftCount === 0) warnings.push('Flank kiri terbuka tanpa lebar');
+  if (rightCount === 0) warnings.push('Flank kanan terbuka tanpa lebar');
+  if (phase !== null && lineGapM > 46) warnings.push(`Jarak antar-lini renggang (${lineGapM}m)`);
+
+  return { restDefenseCount, leftCount, rightCount, lineGapM, warnings };
 }

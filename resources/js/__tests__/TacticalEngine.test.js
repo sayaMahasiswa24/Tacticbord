@@ -6,7 +6,10 @@ import {
   computePlayerTarget,
   normalizeStyleModifier,
   isPassLaneBlocked,
+  detectFormationCode,
+  analyzeTacticalShape,
   DUTY_MODIFIERS,
+  PLAYER_INSTRUCTIONS,
   ease,
 } from '../utils/helpers';
 import {
@@ -18,6 +21,9 @@ import {
   saveLocalTactic,
   deleteLocalTactic,
   importTacticJSON,
+  getCustomFormations,
+  saveCustomFormation,
+  deleteCustomFormation,
 } from '../utils/localTacticsStorage';
 import { FORMATIONS, STYLE_PRESETS } from '../data/tacticData';
 
@@ -153,6 +159,44 @@ describe('Tactical Engine - helpers.js', () => {
     expect(available).toHaveLength(1);
     expect(available[0].id).toBe('custom_mez');
   });
+
+  it('applies individual instructions and phasePin overrides cleanly', () => {
+    const fb = { id: 1, posType: 'FB', side: 'left', x: 0.13, y: 0.78 };
+    const wbRole = getRole('wing_back');
+
+    const basePoss = computePlayerTarget(fb, wbRole, 'possession', null);
+    const holdPoss = computePlayerTarget(fb, wbRole, 'possession', null, { instructions: ['hold'] });
+    const invertPoss = computePlayerTarget(fb, wbRole, 'possession', null, { instructions: ['invert'] });
+    const widerPoss = computePlayerTarget(fb, wbRole, 'possession', null, { instructions: ['wider'] });
+
+    expect(holdPoss.y).toBeGreaterThan(basePoss.y);
+    expect(invertPoss.x).toBeGreaterThan(widerPoss.x);
+    expect(PLAYER_INSTRUCTIONS.invert.short).toBe('INV');
+
+    const pinned = computePlayerTarget(fb, wbRole, 'possession', null, { phasePin: { x: 0.28, y: 0.72 } });
+    expect(pinned.x).toBeCloseTo(0.28, 5);
+    expect(pinned.y).toBeCloseTo(0.72, 5);
+    expect(pinned.waypoints).toBeNull();
+  });
+
+  it('detects dynamic formation codes and evaluates Rest Defence & flank balance', () => {
+    expect(detectFormationCode(FORMATIONS['433'].players)).toBe('4-3-3');
+    expect(detectFormationCode(FORMATIONS['3241'].players)).toBe('3-2-4-1');
+    expect(detectFormationCode(FORMATIONS['235'].players)).toBe('2-3-5');
+
+    const balanced = analyzeTacticalShape(FORMATIONS['433'].players, {}, { 1: 'defend', 2: 'defend', 3: 'defend' });
+    expect(balanced.restDefenseCount).toBeGreaterThanOrEqual(3);
+    expect(balanced.warnings).toEqual([]);
+
+    const unbalancedPlayers = [
+      { id: 0, posType: 'GK', x: 0.5, y: 0.91 },
+      { id: 1, posType: 'CB', x: 0.5, y: 0.85 },
+      { id: 2, posType: 'CF', x: 0.5, y: 0.15 },
+    ];
+    const risky = analyzeTacticalShape(unbalancedPlayers, {}, { 1: 'attack' }, {}, 'possession');
+    expect(risky.restDefenseCount).toBe(0);
+    expect(risky.warnings.length).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe('Tactical Engine - matchupEngine.js', () => {
@@ -229,5 +273,15 @@ describe('Tactical Engine - localTacticsStorage.js', () => {
     );
     await expect(importTacticJSON(invalidFile)).rejects.toThrow('Invalid tactical file structure');
     await expect(importTacticJSON(null)).rejects.toThrow('No file provided');
+  });
+
+  it('saves and deletes custom formations cleanly', () => {
+    const saved = saveCustomFormation('My 3-2-5', FORMATIONS['235'].players);
+    expect(saved).toBeTruthy();
+    expect(saved.isCustom).toBe(true);
+    expect(Object.keys(getCustomFormations())).toContain(saved.id);
+
+    expect(deleteCustomFormation(saved.id)).toBe(true);
+    expect(getCustomFormations()).toEqual({});
   });
 });

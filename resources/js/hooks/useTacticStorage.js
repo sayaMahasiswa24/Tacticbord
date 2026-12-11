@@ -13,7 +13,10 @@ export const useTacticStorage = ({
   enemies, setEnemies,
   assignedRoles, setAssignedRoles,
   roleDuties, setRoleDuties,
+  playerInstructions, setPlayerInstructions,
+  phasePins, setPhasePins,
   activeStyleId, setActiveStyleId,
+  customFormations,
   teamModifiers, setTeamModifiers,
   enemyFId, setEnemyFId,
   ball, setBall,
@@ -66,6 +69,8 @@ export const useTacticStorage = ({
     const localMeta = {
       ...basePayload,
       roleDuties: roleDuties || {},
+      playerInstructions: playerInstructions || {},
+      phasePins: phasePins || {},
       teamModifiers: teamModifiers || DEFAULT_MODIFIERS,
       enemyFId: enemyFId || '',
       ball: ball || DEFAULT_BALL,
@@ -105,7 +110,7 @@ export const useTacticStorage = ({
     if (!save) return;
     stopSim();
 
-    const baseFormation = FORMATIONS[save.formation] || { players: [] };
+    const baseFormation = FORMATIONS[save.formation] || customFormations?.[save.formation] || { players: [] };
     const savedPlayers = save.players || [];
     const mergedPlayers = savedPlayers.map(sp => {
       const bp = baseFormation.players.find(p => p.id === sp.id) || {};
@@ -117,11 +122,13 @@ export const useTacticStorage = ({
     setEnemies(save.enemies || []);
     setAssignedRoles(save.assignedRoles || {});
     setRoleDuties?.(save.roleDuties || {});
+    setPlayerInstructions?.(save.playerInstructions || {});
+    setPhasePins?.(save.phasePins || {});
     setActiveStyleId(save.activeStyleId || null);
     setTeamModifiers?.(save.teamModifiers || DEFAULT_MODIFIERS);
     setEnemyFId?.(save.enemyFId || '');
     setBall?.(save.ball || DEFAULT_BALL);
-    setOverlays({ zone: true, pass: false, ball: true, ...(save.overlays || {}) });
+    setOverlays({ zone: true, pass: false, ball: true, corridors: false, darkPitch: false, ...(save.overlays || {}) });
     if (setDrawingPaths) {
       setDrawingPaths(save.annotations || []);
     }

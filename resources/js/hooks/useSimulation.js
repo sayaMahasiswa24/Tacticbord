@@ -91,6 +91,10 @@ export const useSimulation = (
     roleDuties = null,
     teamModifiers = null,
     ball = null,
+    playerInstructions = null,
+    phasePins = null,
+    enemyPins = null,
+    showEnemyInBase = false,
   } = options;
 
   const [phase, setPhase] = useState(null);
@@ -203,6 +207,8 @@ export const useSimulation = (
       const t = computePlayerTarget(p, r, ph, styleMod, {
         duty: roleDuties?.[p.id] || 'support',
         ball,
+        instructions: playerInstructions?.[p.id] || null,
+        phasePin: phasePins?.[ph]?.[p.id] || null,
       });
       const startX = p.cx !== undefined ? p.cx : gx(p.x);
       const startY = p.cy !== undefined ? p.cy : gy(p.y);
@@ -231,12 +237,28 @@ export const useSimulation = (
     const enemyBall = ball ? { x: 1 - ball.x, y: 1 - ball.y } : null;
     const nextEnemies = enemyPlayers.map(ep => {
       const enemyRoleObj = getRole(enemyRoles[ep.id], playerRoles);
+      const basePin = enemyPins?.base?.[ep.id];
+      const activePhasePin = enemyPins?.[ph]?.[ep.id];
       // ep already holds formation-space side; un-mirror only x/y without inverting side
-      const dummyP = { ...ep, x: 1 - ep.x, y: 1 - ep.y };
-      const t = computePlayerTarget(dummyP, enemyRoleObj, enemyPhase, null, { ball: enemyBall });
+      const dummyP = {
+        ...ep,
+        x: 1 - (basePin?.x ?? ep.x),
+        y: 1 - (basePin?.y ?? ep.y),
+      };
+      const t = activePhasePin
+        ? { x: 1 - activePhasePin.x, y: 1 - activePhasePin.y, delay: 0.05, duration: 0.65 / simSpd, easing: 'ease-out', waypoints: null }
+        : computePlayerTarget(dummyP, enemyRoleObj, enemyPhase, null, { ball: enemyBall });
       const prevE = enemies.find(e => e.id === ep.id);
-      const startX = (phase !== null && prevE && prevE.cx !== undefined) ? prevE.cx : gx(ep.x);
-      const startY = (phase !== null && prevE && prevE.cy !== undefined) ? prevE.cy : gy(1 - getKickoffY(ep.posType));
+      const startX = (phase !== null && prevE && prevE.cx !== undefined)
+        ? prevE.cx
+        : (showEnemyInBase && prevE && prevE.cx !== undefined)
+          ? prevE.cx
+          : gx(basePin?.x ?? ep.x);
+      const startY = (phase !== null && prevE && prevE.cy !== undefined)
+        ? prevE.cy
+        : (showEnemyInBase && prevE && prevE.cy !== undefined)
+          ? prevE.cy
+          : gy(phase === null ? ep.y : (1 - getKickoffY(ep.posType)));
       const targetX = gx(1 - t.x);
       const targetY = gy(1 - t.y);
 
@@ -267,7 +289,7 @@ export const useSimulation = (
   }, [
     players, enemies, phase, assignedRoles, activeStyleId, simSpd, startLoop, curFId,
     setPlayers, setEnemies, activePresets, activeFormations, playerRoles, enemyFId,
-    roleDuties, teamModifiers, ball
+    roleDuties, teamModifiers, ball, playerInstructions, phasePins, enemyPins, showEnemyInBase
   ]);
 
   useEffect(() => {
@@ -294,6 +316,18 @@ export const useSimulation = (
     renderPitchRef.current?.();
   }, [clearCycleTimer, setEnemies]);
 
+  const spawnPreviewEnemies = useCallback((gx, gy, overrideEnemyFId = undefined) => {
+    const formationsRegistry = activeFormations || FORMATIONS;
+    const targetEnemyId = overrideEnemyFId !== undefined ? overrideEnemyFId : enemyFId;
+    const { enemyPlayers } = getAdaptiveEnemy(curFId, assignedRoles, formationsRegistry, targetEnemyId || null, playerRoles);
+    setEnemies(enemyPlayers.map(ep => {
+      const pin = enemyPins?.base?.[ep.id];
+      const x = pin?.x ?? ep.x;
+      const y = pin?.y ?? ep.y;
+      return { ...ep, x, y, cx: gx(x), cy: gy(y) };
+    }));
+  }, [activeFormations, curFId, assignedRoles, enemyFId, playerRoles, enemyPins, setEnemies]);
+
   const resetToBaseShape = useCallback((gx, gy) => {
     clearCycleTimer();
     setIsCycling(false);
@@ -303,14 +337,18 @@ export const useSimulation = (
       animRef.current.rafId = null;
     }
     setPhase(null);
-    setEnemies([]);
+    if (showEnemyInBase) {
+      spawnPreviewEnemies(gx, gy);
+    } else {
+      setEnemies([]);
+    }
     setTrajectories({});
     const base = basePlayersRef.current;
     if (base && base.length > 0) {
       setPlayers(base.map(p => ({ ...p, cx: gx(p.x), cy: gy(p.y) })));
     }
     renderPitchRef.current?.();
-  }, [clearCycleTimer, setEnemies, setPlayers]);
+  }, [clearCycleTimer, setEnemies, setPlayers, showEnemyInBase, spawnPreviewEnemies]);
 
   const toggleAutoCycle = useCallback((gx, gy) => {
     if (isCycling) {
@@ -337,6 +375,7 @@ export const useSimulation = (
     toggleAutoCycle,
     stopSim,
     resetToBaseShape,
+    spawnPreviewEnemies,
     startLoop,
     animRef,
     trajectories,

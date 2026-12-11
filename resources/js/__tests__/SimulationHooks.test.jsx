@@ -5,7 +5,12 @@ import { useSimulation } from '../hooks/useSimulation';
 import { useDragAndDrop } from '../hooks/useDragAndDrop';
 import RoleAssignModal from '../components/modals/RoleAssignModal';
 import PitchSidebar from '../components/layout/PitchSidebar';
+import Header from '../components/layout/Header';
 import { FORMATIONS, STYLE_PRESETS } from '../data/tacticData';
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ href, children, ...props }) => <a href={href} {...props}>{children}</a>,
+}));
 
 const PX = 18;
 const PY = 14;
@@ -233,6 +238,56 @@ describe('FM24 UI controls (RoleAssignModal & PitchSidebar)', () => {
     expect(setAssignedRoles).toHaveBeenCalledTimes(1);
   });
 
+  it('saves individual instructions in RoleAssignModal and handles Header custom formation save', () => {
+    const setPlayerInstructions = vi.fn();
+    const setAssignedRoles = vi.fn();
+
+    render(
+      <RoleAssignModal
+        selectedPlayer={{ id: 1, posType: 'FB', side: 'left', x: 0.13, y: 0.78 }}
+        setSelectedPlayer={vi.fn()}
+        pendingRole="full_back"
+        setPendingRole={vi.fn()}
+        setAssignedRoles={setAssignedRoles}
+        roleDuties={{}}
+        setRoleDuties={vi.fn()}
+        playerInstructions={{}}
+        setPlayerInstructions={setPlayerInstructions}
+        roster={[]}
+        setPlayers={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tahan Posisi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk Tengah' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Peran' }));
+
+    const instrUpdater = setPlayerInstructions.mock.calls[0][0];
+    expect(instrUpdater({})).toEqual({ 1: ['hold', 'invert'] });
+
+    const onSaveCustomFormation = vi.fn();
+    render(
+      <Header
+        curFId="433"
+        changeFormation={vi.fn()}
+        activeStyleId={null}
+        setIsStyleModalOpen={vi.fn()}
+        clearStyle={vi.fn()}
+        isSettingsOpen={false}
+        setIsSettingsOpen={vi.fn()}
+        setIsAIChatOpen={vi.fn()}
+        detectedShape="3-2-4-1"
+        onSaveCustomFormation={onSaveCustomFormation}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('Simpan formasi custom'));
+    const input = screen.getByLabelText('Nama formasi custom');
+    fireEvent.change(input, { target: { value: 'Asymmetric 3-2-5' } });
+    fireEvent.submit(input.closest('form'));
+    expect(onSaveCustomFormation).toHaveBeenCalledWith('Asymmetric 3-2-5');
+  });
+
   it('renders FM24 sidebar controls when expanded (Base Shape, Auto 4 Fase, Lawan, Taktik Tim, Bola)', () => {
     const resetBaseShape = vi.fn();
     const toggleAutoCycle = vi.fn();
@@ -272,5 +327,40 @@ describe('FM24 UI controls (RoleAssignModal & PitchSidebar)', () => {
 
     fireEvent.click(screen.getByText('Base Shape'));
     expect(resetBaseShape).toHaveBeenCalled();
+  });
+
+  it('pins player position during active phase drag and allows dragging enemy tokens', () => {
+    const onPlayerPhasePin = vi.fn();
+    const onEnemyMove = vi.fn();
+
+    const { result } = renderHook(() => {
+      const [players, setPlayers] = useState(() => createBasePlayers('433'));
+      const [enemies, setEnemies] = useState([{ id: 'e_9', posType: 'CF', side: 'center', x: 0.42, y: 0.35, cx: gx(0.42), cy: gy(0.35) }]);
+      const dnd = useDragAndDrop(
+        players, setPlayers, { 1: 'full_back' }, vi.fn(),
+        vi.fn(), vi.fn(), vi.fn(), vi.fn(),
+        PX, PY, PW, PH,
+        { phase: 'possession', enemies, setEnemies, onPlayerPhasePin, onEnemyMove }
+      );
+      return { ...dnd, enemies };
+    });
+
+    act(() => {
+      result.current.onDown(gx(0.13), gy(0.78), vi.fn());
+      result.current.onMove(gx(0.29), gy(0.74), 0, 0, null);
+      result.current.onUp();
+    });
+    expect(onPlayerPhasePin).toHaveBeenCalledTimes(1);
+    expect(onPlayerPhasePin.mock.calls[0][0]).toBe('possession');
+    expect(onPlayerPhasePin.mock.calls[0][1]).toBe(1);
+    expect(onPlayerPhasePin.mock.calls[0][2]).toBeCloseTo(0.29, 2);
+
+    act(() => {
+      result.current.onDown(gx(0.42), gy(0.35), vi.fn());
+      result.current.onMove(gx(0.35), gy(0.35), 0, 0, null);
+      result.current.onUp();
+    });
+    expect(onEnemyMove).toHaveBeenCalledWith('possession', 'e_9', expect.any(Number), expect.any(Number));
+    expect(result.current.enemies[0].x).toBeCloseTo(0.35, 2);
   });
 });

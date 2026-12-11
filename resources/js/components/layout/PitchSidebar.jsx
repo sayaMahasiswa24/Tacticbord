@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
 
 const DEFAULT_MODIFIERS = { widthMult: 1, depthMult: 1 };
+const EMPTY_OBJECT = {};
 
 const PitchSidebar = ({
   phase, triggerPhase, resetBaseShape,
   isCycling = false, toggleAutoCycle,
   simSpd, setSimSpd,
   enemyFId = '', setEnemyFId,
+  customFormations = EMPTY_OBJECT,
+  hasPhasePins = false, onResetPhasePins,
+  showEnemyInBase = false, onToggleEnemyInBase,
   teamModifiers = DEFAULT_MODIFIERS, setTeamModifiers,
   overlays, setOverlays,
   zoom, setZoom
@@ -47,7 +51,19 @@ const PitchSidebar = ({
       {isExpanded && (
         <div className="sb-content">
           <div className="sb-section">
-            <div className="sb-section-label">Fase</div>
+            <div className="sb-section-header-row">
+              <div className="sb-section-label" style={{ marginBottom: 0 }}>Fase</div>
+              {hasPhasePins && onResetPhasePins && (
+                <button
+                  type="button"
+                  className="sb-mini-reset"
+                  onClick={onResetPhasePins}
+                  title="Hapus pin posisi fase kustom"
+                >
+                  Reset Pin
+                </button>
+              )}
+            </div>
             <div className="sb-phase-group">
               {resetBaseShape && (
                 <button
@@ -101,7 +117,25 @@ const PitchSidebar = ({
                 <option value="352">3-5-2</option>
                 <option value="343">3-4-3</option>
                 <option value="541">5-4-1</option>
+                <option value="3241">3-2-4-1</option>
+                <option value="4222">4-2-2-2</option>
+                <option value="3421">3-4-2-1</option>
+                <option value="4141">4-1-4-1</option>
+                <option value="235">2-3-5</option>
+                {Object.values(customFormations || {}).map(cf => (
+                  <option key={cf.id} value={cf.id}>{cf.name}</option>
+                ))}
               </select>
+              {onToggleEnemyInBase && (
+                <button
+                  type="button"
+                  className={`sb-overlay-btn sb-cycle-btn ${showEnemyInBase ? 'active' : ''}`}
+                  onClick={onToggleEnemyInBase}
+                  title="Tampilkan & geser pion lawan saat Base Shape"
+                >
+                  <span>Pion Lawan</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -191,6 +225,20 @@ const PitchSidebar = ({
                 title="Tampilkan / sembunyikan bola"
               >
                 <span>Bola</span>
+              </button>
+              <button
+                className={`sb-overlay-btn ${overlays.corridors ? 'active' : ''}`}
+                onClick={() => setOverlays(p => ({ ...p, corridors: !p.corridors }))}
+                title="Tampilkan 5 koridor Half-Space & Zone 14"
+              >
+                <span>5 Koridor</span>
+              </button>
+              <button
+                className={`sb-overlay-btn ${overlays.darkPitch ? 'active' : ''}`}
+                onClick={() => setOverlays(p => ({ ...p, darkPitch: !p.darkPitch }))}
+                title="Tema lapangan Broadcast Gelap"
+              >
+                <span>Gelap</span>
               </button>
             </div>
           </div>

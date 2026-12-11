@@ -1,7 +1,8 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { Head, usePage } from '@inertiajs/react';
 import { FORMATIONS as STATIC_FORMATIONS, TC, TB, POS_LABEL, ICON_R_NORMAL, ICON_R_DRAG, ZBANDS, STYLE_PRESETS as STATIC_STYLE_PRESETS } from '../../data/tacticData';
-import { lighten, DUTY_MODIFIERS, normalizeStyleModifier, isPassLaneBlocked } from '../../utils/helpers';
+import { lighten, DUTY_MODIFIERS, PLAYER_INSTRUCTIONS, getRole, normalizeStyleModifier, isPassLaneBlocked, detectFormationCode, analyzeTacticalShape } from '../../utils/helpers';
+import { getCustomFormations, saveCustomFormation, deleteCustomFormation } from '../../utils/localTacticsStorage';
 import { useSimulation } from '../../hooks/useSimulation';
 import { useDragAndDrop } from '../../hooks/useDragAndDrop';
 import { useDrawing } from '../../hooks/useDrawing';
@@ -66,8 +67,12 @@ export default function Index({
   const toastTimerRef = useRef(null);
   const resetHoldRef = useRef({ start: null, raf: null });
 
-  // Formation registry (server props or static fallback)
-  const activeFormations = { ...STATIC_FORMATIONS, ...(formations || {}) };
+  // Formation registry (server props + local custom formations + static fallback)
+  const [customFormations, setCustomFormations] = useState(() => getCustomFormations());
+  const activeFormations = useMemo(
+    () => ({ ...STATIC_FORMATIONS, ...(formations || {}), ...(customFormations || {}) }),
+    [formations, customFormations]
+  );
   const activePresets = { ...STATIC_STYLE_PRESETS, ...(stylePresets || {}) };
 
   const [curFId, setCurFId] = useState('433');
@@ -82,6 +87,10 @@ export default function Index({
 
   const [assignedRoles, setAssignedRoles] = useState({});
   const [roleDuties, setRoleDuties] = useState({});
+  const [playerInstructions, setPlayerInstructions] = useState({});
+  const [phasePins, setPhasePins] = useState({});
+  const [enemyPins, setEnemyPins] = useState({});
+  const [showEnemyInBase, setShowEnemyInBase] = useState(false);
   const [activeStyleId, setActiveStyleId] = useState(null);
   const [teamModifiers, setTeamModifiers] = useState(DEFAULT_TEAM_MODIFIERS);
   const [enemyFId, setEnemyFId] = useState('');
@@ -134,7 +143,7 @@ export default function Index({
   const startLoopRef = useRef(null);
   const renderPitchRef = useRef(null);
   const {
-    phase, isCycling, triggerPhase: simTrigger, toggleAutoCycle, stopSim, resetToBaseShape, startLoop, animRef, trajectories
+    phase, isCycling, triggerPhase: simTrigger, toggleAutoCycle, stopSim, resetToBaseShape, spawnPreviewEnemies, startLoop, animRef, trajectories
   } = useSimulation(
     players, setPlayers, enemies, setEnemies, assignedRoles, activeStyleId, simSpd, () => renderPitchRef.current?.(), curFId,
     {
@@ -145,6 +154,10 @@ export default function Index({
       roleDuties,
       teamModifiers,
       ball,
+      playerInstructions,
+      phasePins,
+      enemyPins,
+      showEnemyInBase,
     }
   );
   useEffect(() => { startLoopRef.current = startLoop; }, [startLoop]);
@@ -155,12 +168,46 @@ export default function Index({
 
   const scenario = useScenario(players, setPlayers, drawingPaths, setDrawingPaths, () => renderPitchRef.current?.());
 
+  const handlePlayerPhasePin = useCallback((activePh, pid, x, y) => {
+    setPhasePins(prev => ({
+      ...prev,
+      [activePh]: { ...(prev[activePh] || {}), [pid]: { x, y } },
+    }));
+  }, []);
+
+  const handleEnemyMove = useCallback((activePh, epid, x, y) => {
+    const bucket = activePh || 'base';
+    setEnemyPins(prev => ({
+      ...prev,
+      [bucket]: { ...(prev[bucket] || {}), [epid]: { x, y } },
+    }));
+  }, []);
+
+  const detectedShape = useMemo(() => detectFormationCode(players), [players]);
+  const tacticalAnalysis = useMemo(
+    () => analyzeTacticalShape(players, assignedRoles, roleDuties, playerInstructions, phase),
+    [players, assignedRoles, roleDuties, playerInstructions, phase]
+  );
+  const hasPhasePins = useMemo(
+    () => Object.values(phasePins).some(m => m && Object.keys(m).length > 0) ||
+      Object.values(enemyPins).some(m => m && Object.keys(m).length > 0),
+    [phasePins, enemyPins]
+  );
+
   const { dragRef, dragUi, onDown: dragDown, onMove: dragMove, onUp: dragUp } = useDragAndDrop(
     players, setPlayers, assignedRoles, setAssignedRoles, setSelectedPlayer, setPendingRole,
     () => startLoopRef.current?.(),
     () => renderPitchRef.current?.(),
     PX, PY, PW, PH,
-    { phase, ball: overlays.ball !== false ? ball : null, setBall }
+    {
+      phase,
+      ball: overlays.ball !== false ? ball : null,
+      setBall,
+      enemies,
+      setEnemies,
+      onPlayerPhasePin: handlePlayerPhasePin,
+      onEnemyMove: handleEnemyMove,
+    }
   );
 
   const renderPitch = useCallback(() => {
@@ -181,16 +228,20 @@ export default function Index({
       ctx.translate(-460 / 2, -580 / 2);
     }
 
-    // Pitch Background and Grass Stripes
-    ctx.fillStyle = '#1a5c2e'; ctx.fillRect(0, 0, CW, CH);
+    // Pitch Background and Grass Stripes (Pro Turf vs Broadcast Dark Slate)
+    const isDarkPitch = Boolean(overlays.darkPitch);
+    ctx.fillStyle = isDarkPitch ? '#0b1220' : '#144d27';
+    ctx.fillRect(0, 0, CW, CH);
     for (let i = 0; i < 6; i++) {
-      ctx.fillStyle = i % 2 ? '#1a5c2e' : '#1e6834';
+      ctx.fillStyle = isDarkPitch
+        ? (i % 2 ? '#0e1729' : '#111d33')
+        : (i % 2 ? '#144d27' : '#18592e');
       ctx.fillRect(PX, PY + i * PH / 6, PW, PH / 6);
     }
 
     // Field Lines
-    ctx.strokeStyle = 'rgba(255,255,255,.32)';
-    ctx.fillStyle = 'rgba(255,255,255,.32)';
+    ctx.strokeStyle = isDarkPitch ? 'rgba(148,163,184,.36)' : 'rgba(255,255,255,.36)';
+    ctx.fillStyle = isDarkPitch ? 'rgba(148,163,184,.36)' : 'rgba(255,255,255,.36)';
     ctx.lineWidth = 1.3;
     ctx.strokeRect(PX, PY, PW, PH);
     ctx.beginPath(); ctx.moveTo(PX, PY + PH / 2); ctx.lineTo(PX + PW, PY + PH / 2); ctx.stroke();
@@ -226,6 +277,49 @@ export default function Index({
         ctx.fillText(b.l, PX + 8, PY + lastY + 16);
         lastY += h;
       });
+    }
+
+    // 5 Vertical Tactical Corridors (Wide / Half-Spaces / Central) + Zone 14
+    if (overlays.corridors) {
+      ctx.save();
+      const splits = [0.18, 0.36, 0.64, 0.82];
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.lineWidth = 1;
+      splits.forEach(r => {
+        const lx = PX + PW * r;
+        ctx.beginPath();
+        ctx.moveTo(lx, PY);
+        ctx.lineTo(lx, PY + PH);
+        ctx.stroke();
+      });
+
+      // Highlight Zone 14 pocket directly ahead of opponent penalty area
+      const z14x = PX + PW * 0.36;
+      const z14y = PY + 80;
+      const z14w = PW * 0.28;
+      const z14h = PH * 0.14;
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.08)';
+      ctx.fillRect(z14x, z14y, z14w, z14h);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+      ctx.strokeRect(z14x, z14y, z14w, z14h);
+      ctx.setLineDash([]);
+
+      const laneLabels = [
+        { x: 0.09, text: 'W' },
+        { x: 0.27, text: 'HS' },
+        { x: 0.50, text: 'C' },
+        { x: 0.73, text: 'HS' },
+        { x: 0.91, text: 'W' },
+      ];
+      ctx.font = '700 10px monospace';
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.68)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      laneLabels.forEach(l => ctx.fillText(l.text, PX + PW * l.x, PY + 11));
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.78)';
+      ctx.fillText('Z14', z14x + z14w / 2, z14y + z14h / 2);
+      ctx.restore();
     }
 
     // Passing Lane Overlays (open vs blocked by opponent intercept shadow)
@@ -287,7 +381,7 @@ export default function Index({
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const hudText = `Blok: ${depthM}x${widthM}m`;
+        const hudText = `Blok: ${depthM}x${widthM}m · RD:${tacticalAnalysis.restDefenseCount}`;
         ctx.font = '700 10px monospace';
         const hudW = (typeof ctx.measureText === 'function' ? ctx.measureText(hudText).width : hudText.length * 6.5) + 12;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
@@ -380,20 +474,57 @@ export default function Index({
     // Home Team Players
     [...players].sort((a, b) => (a.id === dragPid ? 1 : b.id === dragPid ? -1 : 0)).forEach(p => {
       const roleId = assignedRoles[p.id];
+      const roleObj = roleId ? getRole(roleId, playerRoles) : null;
       const isD = dragPid === p.id && dragging;
       const col = TC[p.posType] || '#888', bdr = TB[p.posType] || '#444';
       const R = isD ? ICON_R_DRAG : ICON_R_NORMAL;
+      const instrList = playerInstructions[p.id] || [];
+      const isPinned = Boolean(phase && phasePins?.[phase]?.[p.id]);
+
+      // Token pitch drop shadow (radius != 18)
+      ctx.beginPath();
+      ctx.arc(p.cx + 1.5, p.cy + 2.5, R + 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.fill();
+
       ctx.beginPath(); ctx.arc(p.cx, p.cy, R, 0, Math.PI * 2);
       if (roleId) {
         ctx.fillStyle = overTrash && isD ? '#dc2626' : (isD ? lighten(col) : col);
-        ctx.fill(); ctx.strokeStyle = bdr; ctx.lineWidth = isD ? 2.6 : 2.2; ctx.stroke();
+        ctx.fill(); ctx.strokeStyle = isD ? '#ffffff' : bdr; ctx.lineWidth = isD ? 2.6 : 2.2; ctx.stroke();
+
+        // Subtle inner collar highlight (radius R - 3 != 18)
+        ctx.beginPath();
+        ctx.arc(p.cx, p.cy, R - 3, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
       } else {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)'; ctx.fill();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)'; ctx.fill();
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 3]); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.font = '800 11.5px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = roleId ? '#ffffff' : 'rgba(255,255,255,.7)';
+      ctx.fillStyle = roleId ? '#ffffff' : 'rgba(255,255,255,.78)';
       ctx.fillText(p.rosterPlayerName || POS_LABEL[p.posType] || p.posType, p.cx, p.cy);
+
+      // Role short & instruction micro-tag below token
+      if (roleObj?.short || instrList.length > 0) {
+        const instrShort = instrList.length > 0 ? (PLAYER_INSTRUCTIONS[instrList[0]]?.short || '') : '';
+        const tagText = [roleObj?.short, instrShort].filter(Boolean).join('·');
+        ctx.font = '700 8.5px monospace';
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+        ctx.fillText(tagText, p.cx, p.cy + R + 7.5);
+      }
+
+      // Custom Phase Pin indicator dot on top-left shoulder
+      if (isPinned) {
+        ctx.beginPath();
+        ctx.arc(p.cx - R * 0.72, p.cy - R * 0.72, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#f43f5e';
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
 
       // Duty indicator badge (D / S / A) for assigned outfield players
       if (roleId && p.posType !== 'GK') {
@@ -470,7 +601,7 @@ export default function Index({
 
     ctx.restore();
   // trajRef & enemiesRef read latest simulation frames without stale closure
-  }, [players, assignedRoles, roleDuties, overlays, ball, phase, dragRef, isLandscape]);
+  }, [players, assignedRoles, roleDuties, playerInstructions, phasePins, playerRoles, overlays, ball, phase, tacticalAnalysis.restDefenseCount, dragRef, isLandscape]);
 
   useEffect(() => { renderPitchRef.current = renderPitch; }, [renderPitch]);
 
@@ -483,8 +614,10 @@ export default function Index({
     allSaves, saveTacticToStorage, loadTacticFromStorage, deleteSaveFromStorage
   } = useTacticStorage({
     curFId, setCurFId, players, setPlayers, enemies, setEnemies, assignedRoles, setAssignedRoles,
-    roleDuties, setRoleDuties, activeStyleId, setActiveStyleId, teamModifiers, setTeamModifiers,
+    roleDuties, setRoleDuties, playerInstructions, setPlayerInstructions, phasePins, setPhasePins,
+    activeStyleId, setActiveStyleId, teamModifiers, setTeamModifiers,
     enemyFId, setEnemyFId, ball, setBall, overlays, setOverlays, drawingPaths, setDrawingPaths,
+    customFormations,
     stopSim, showToast, scenario, serverTactics: savedTactics
   });
 
@@ -496,10 +629,14 @@ export default function Index({
   useEffect(() => { redrawDrawings(drawcRef.current); }, [zoom, drawingPaths, redrawDrawings]);
 
   const changeFormation = (fid) => {
-    stopSim(); setCurFId(fid); setAssignedRoles({}); setRoleDuties({}); setActiveStyleId(null); setTeamModifiers(DEFAULT_TEAM_MODIFIERS);
+    stopSim(); setCurFId(fid); setAssignedRoles({}); setRoleDuties({}); setPlayerInstructions({}); setPhasePins({}); setEnemyPins({});
+    setActiveStyleId(null); setTeamModifiers(DEFAULT_TEAM_MODIFIERS);
     const targetF = activeFormations[fid] || STATIC_FORMATIONS[fid];
     if (targetF) {
       setPlayers(targetF.players.map(p => ({ ...p, cx: gx(p.x), cy: gy(p.y) })));
+    }
+    if (showEnemyInBase) {
+      setShowEnemyInBase(false);
     }
   };
 
@@ -514,6 +651,8 @@ export default function Index({
     }
     setAssignedRoles({ ...style.roles });
     setRoleDuties({});
+    setPlayerInstructions({});
+    setPhasePins({});
     const normMod = normalizeStyleModifier(style.modifiers || style.parameters);
     setTeamModifiers(normMod
       ? { widthMult: normMod.widthMult, depthMult: normMod.depthMult, pressBoost: normMod.pressBoost }
@@ -524,14 +663,73 @@ export default function Index({
   };
 
   const doFullReset = () => {
-    stopSim(); setAssignedRoles({}); setRoleDuties({});
+    stopSim(); setAssignedRoles({}); setRoleDuties({}); setPlayerInstructions({}); setPhasePins({}); setEnemyPins({});
     setActiveStyleId(null); setTeamModifiers(DEFAULT_TEAM_MODIFIERS);
-    setEnemyFId(''); setBall(DEFAULT_BALL);
+    setEnemyFId(''); setShowEnemyInBase(false); setBall(DEFAULT_BALL);
     const baseF = activeFormations[curFId] || STATIC_FORMATIONS[curFId];
     if (baseF) {
       setPlayers(baseF.players.map(p => ({ ...p, cx: gx(p.x), cy: gy(p.y) })));
     }
     setIsResetConfirmOpen(false); showToast('Di-reset ke awal', '#16a34a');
+  };
+
+  const handleSaveCustomFormation = (name) => {
+    const saved = saveCustomFormation(name, players);
+    if (!saved) return;
+    setCustomFormations(getCustomFormations());
+    setCurFId(saved.id);
+    showToast(`Formasi "${saved.name}" tersimpan`, '#16a34a');
+  };
+
+  const handleDeleteCustomFormation = (fid) => {
+    deleteCustomFormation(fid);
+    setCustomFormations(getCustomFormations());
+    changeFormation('433');
+    showToast('Formasi custom dihapus', '#6b7280');
+  };
+
+  const handleToggleEnemyInBase = () => {
+    setShowEnemyInBase(prev => {
+      const next = !prev;
+      if (next) {
+        spawnPreviewEnemies(gx, gy);
+      } else if (phase === null) {
+        setEnemies([]);
+      }
+      return next;
+    });
+  };
+
+  const handleEnemyFormationChange = (nextFid) => {
+    setEnemyFId(nextFid);
+    setEnemyPins({});
+    if (showEnemyInBase && phase === null) {
+      spawnPreviewEnemies(gx, gy, nextFid || null);
+    }
+  };
+
+  const handleResetPhasePins = () => {
+    setPhasePins({});
+    setEnemyPins({});
+    showToast('Pin posisi fase direset', '#6b7280');
+  };
+
+  const handleClearSinglePhasePin = (activePh, pid) => {
+    setPhasePins(prev => {
+      const nextPhase = { ...(prev[activePh] || {}) };
+      delete nextPhase[pid];
+      return { ...prev, [activePh]: nextPhase };
+    });
+  };
+
+  const handleAddToken = () => {
+    if (players.length >= 11) return;
+    const maxId = players.reduce((m, p) => Math.max(m, Number(p.id) || 0), 0);
+    setPlayers(prev => [
+      ...prev,
+      { id: maxId + 1, posType: 'CM', side: 'center', x: 0.5, y: 0.55, cx: gx(0.5), cy: gy(0.55) },
+    ]);
+    showToast('Pemain ditambahkan ke papan', '#0ea5e9');
   };
 
   const startHoldReset = () => {
@@ -561,17 +759,27 @@ export default function Index({
         isInstalled={isInstalled}
         isOnline={isOnline}
         stylePresets={activePresets}
+        customFormations={customFormations}
+        detectedShape={detectedShape}
+        onSaveCustomFormation={handleSaveCustomFormation}
+        onDeleteCustomFormation={handleDeleteCustomFormation}
       />
       <PitchCanvas
         zoom={zoom} mcRef={mcRef} drawcRef={drawcRef} trashRef={trashRef}
-        drawTool={drawTool} dragId={dragUi.id} overTrash={dragUi.overTrash}
+        drawTool={drawTool} dragId={dragUi.id} dragIsEnemy={dragUi.isEnemy} overTrash={dragUi.overTrash}
         isLandscape={isLandscape} getPointerCoords={getPointerCoords} onDown={onDown} onMove={onMove} onUp={onUp}
         onDrawStart={handleDrawStart} onDrawMove={handleDrawMove} onDrawEnd={handleDrawEnd}
         phase={phase} triggerPhase={(ph) => simTrigger(ph, gx, gy)}
         resetBaseShape={() => resetToBaseShape(gx, gy)}
         isCycling={isCycling} toggleAutoCycle={() => toggleAutoCycle(gx, gy)}
         simSpd={simSpd} setSimSpd={setSimSpd}
-        enemyFId={enemyFId} setEnemyFId={setEnemyFId}
+        enemyFId={enemyFId} setEnemyFId={handleEnemyFormationChange}
+        customFormations={customFormations}
+        hasPhasePins={hasPhasePins} onResetPhasePins={handleResetPhasePins}
+        showEnemyInBase={showEnemyInBase} onToggleEnemyInBase={handleToggleEnemyInBase}
+        tacticalAnalysis={tacticalAnalysis}
+        playerCount={players.length}
+        onAddToken={handleAddToken}
         teamModifiers={teamModifiers} setTeamModifiers={setTeamModifiers}
         overlays={overlays} setOverlays={setOverlays} setZoom={setZoom}
         roster={roster} addPlayer={addPlayer} addPlayers={addPlayers} deletePlayer={deletePlayer}
@@ -595,6 +803,8 @@ export default function Index({
         selectedPlayer={selectedPlayer} setSelectedPlayer={setSelectedPlayer}
         pendingRole={pendingRole} setPendingRole={setPendingRole} setAssignedRoles={setAssignedRoles}
         roleDuties={roleDuties} setRoleDuties={setRoleDuties}
+        playerInstructions={playerInstructions} setPlayerInstructions={setPlayerInstructions}
+        activePhase={phase} phasePins={phasePins} onClearPhasePin={handleClearSinglePhasePin}
         isStyleModalOpen={isStyleModalOpen} setIsStyleModalOpen={setIsStyleModalOpen}
         applyStyle={applyStyle} activeStyleId={activeStyleId} stylePresets={activePresets}
         isBrowserOpen={isBrowserOpen} setIsBrowserOpen={setIsBrowserOpen} playerRoles={playerRoles}

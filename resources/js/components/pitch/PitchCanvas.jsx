@@ -14,7 +14,7 @@ function getSafeDPR() {
 const PitchCanvas = ({
   zoom, setZoom,
   mcRef, drawcRef, trashRef,
-  drawTool, dragId, overTrash,
+  drawTool, dragId, dragIsEnemy = false, overTrash,
   isLandscape, getPointerCoords,
   onDown, onMove, onUp,
   onDrawStart, onDrawMove, onDrawEnd,
@@ -22,6 +22,12 @@ const PitchCanvas = ({
   isCycling, toggleAutoCycle,
   simSpd, setSimSpd,
   enemyFId, setEnemyFId,
+  customFormations,
+  hasPhasePins, onResetPhasePins,
+  showEnemyInBase, onToggleEnemyInBase,
+  tacticalAnalysis = null,
+  playerCount = 11,
+  onAddToken,
   teamModifiers, setTeamModifiers,
   overlays, setOverlays,
   roster, addPlayer, addPlayers, deletePlayer,
@@ -171,7 +177,7 @@ const PitchCanvas = ({
   }, [canvasW, canvasH, finalW, finalH, isLandscape, renderPitch, redrawDrawings, mcRef, drawcRef]);
 
   const drawingTouchAction = drawTool !== 'select' ? 'none' : 'auto';
-  const isDraggingPlayer = dragId !== null && dragId !== 'ball';
+  const isDraggingPlayer = dragId !== null && dragId !== 'ball' && !dragIsEnemy;
 
   return (
     <div className="main">
@@ -181,6 +187,9 @@ const PitchCanvas = ({
           isCycling={isCycling} toggleAutoCycle={toggleAutoCycle}
           simSpd={simSpd} setSimSpd={setSimSpd}
           enemyFId={enemyFId} setEnemyFId={setEnemyFId}
+          customFormations={customFormations}
+          hasPhasePins={hasPhasePins} onResetPhasePins={onResetPhasePins}
+          showEnemyInBase={showEnemyInBase} onToggleEnemyInBase={onToggleEnemyInBase}
           teamModifiers={teamModifiers} setTeamModifiers={setTeamModifiers}
           overlays={overlays} setOverlays={setOverlays}
           zoom={zoom} setZoom={setZoom}
@@ -255,9 +264,26 @@ const PitchCanvas = ({
           </div>
         </div>
 
+        {/* ── Live FM24 Rest Defence / Tactical Warning Strip ── */}
+        {tacticalAnalysis && (
+          <div className={`tactic-health-strip ${tacticalAnalysis.warnings.length > 0 ? 'warn' : 'ok'}`}>
+            <span className="ths-stat">RD: {tacticalAnalysis.restDefenseCount}</span>
+            <span className="ths-msg">
+              {tacticalAnalysis.warnings.length > 0
+                ? tacticalAnalysis.warnings[0]
+                : 'Struktur & lebar seimbang'}
+            </span>
+          </div>
+        )}
+
         {/* ── Hint bar ── */}
         <div className="hint-bar">
-          <i className="ti ti-drag-drop" /> Seret pion atau bola · Ketuk pilih peran
+          <span><i className="ti ti-drag-drop" /> Seret pion atau bola · Ketuk pilih peran</span>
+          {playerCount < 11 && onAddToken && (
+            <button type="button" className="hint-add-token" onClick={onAddToken}>
+              + Pemain
+            </button>
+          )}
         </div>
 
         {/* ── Playback controls untuk Scenario / Fase ── */}

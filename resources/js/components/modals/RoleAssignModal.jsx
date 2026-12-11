@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { TC, POS_LABEL } from '../../data/tacticData';
-import { rolesForPlayer, DUTY_MODIFIERS } from '../../utils/helpers';
+import { rolesForPlayer, DUTY_MODIFIERS, PLAYER_INSTRUCTIONS } from '../../utils/helpers';
 import { ROLE_EXAMPLES } from '../../data/examples';
 
 const EMPTY_OBJECT = {};
+const EMPTY_ARRAY = [];
 const INVERTED_ROLES = new Set([
   'inverted_winger', 'inside_forward', 'inverted_wing_back', 'inverted_full_back', 'raumdeuter'
 ]);
@@ -28,14 +29,24 @@ const RoleAssignModal = ({
   pendingRole, setPendingRole,
   setAssignedRoles,
   roleDuties = EMPTY_OBJECT, setRoleDuties,
+  playerInstructions = EMPTY_OBJECT, setPlayerInstructions,
+  activePhase = null, phasePins = EMPTY_OBJECT, onClearPhasePin,
   playerRoles,
   roster, setPlayers
 }) => {
   const [pendingPlayerId, setPendingPlayerId] = useState(() => selectedPlayer?.rosterPlayerId || null);
   const [pendingDuty, setPendingDuty] = useState(() => roleDuties?.[selectedPlayer?.id] || 'support');
+  const [pendingInstr, setPendingInstr] = useState(() => playerInstructions?.[selectedPlayer?.id] || EMPTY_ARRAY);
   const [step, setStep] = useState(1);
 
   if (!selectedPlayer) return null;
+
+  const isPhasePinned = Boolean(activePhase && phasePins?.[activePhase]?.[selectedPlayer.id]);
+  const toggleInstruction = (instrId) => {
+    setPendingInstr(prev => (
+      prev.includes(instrId) ? prev.filter(id => id !== instrId) : [...prev, instrId]
+    ));
+  };
 
   const availableRoles = rolesForPlayer(selectedPlayer, playerRoles);
   const matchedPlayers = (roster || []).filter(p => p.position === selectedPlayer.posType);
@@ -85,6 +96,51 @@ const RoleAssignModal = ({
                   </button>
                 ))}
               </div>
+              <div className="rl" style={{ borderBottom: 'none', color: '#888', fontSize: '10px', letterSpacing: '1px', margin: '10px 0 6px', textTransform: 'uppercase' }}>INSTRUKSI INDIVIDU</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {Object.entries(PLAYER_INSTRUCTIONS).map(([key, meta]) => {
+                  const active = pendingInstr.includes(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => toggleInstruction(key)}
+                      style={{
+                        padding: '5px 9px',
+                        borderRadius: '999px',
+                        border: active ? '1px solid #38bdf8' : '1px solid #333',
+                        background: active ? 'rgba(56,189,248,0.16)' : '#111',
+                        color: active ? '#7dd3fc' : '#aaa',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {meta.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {isPhasePinned && onClearPhasePin && (
+                <button
+                  type="button"
+                  onClick={() => onClearPhasePin(activePhase, selectedPlayer.id)}
+                  style={{
+                    marginTop: '8px',
+                    width: '100%',
+                    padding: '6px 8px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(244,63,94,0.4)',
+                    background: 'rgba(244,63,94,0.12)',
+                    color: '#fda4af',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Hapus Pin Posisi Fase Ini
+                </button>
+              )}
             </div>
           )}
 
@@ -198,6 +254,7 @@ const RoleAssignModal = ({
           <button style={{ flex: 1, background: '#2a2a2a', border: 'none', color: '#aaa', padding: '14px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }} onClick={() => {
             setAssignedRoles(prev => { const next = { ...prev }; delete next[selectedPlayer.id]; return next; });
             setRoleDuties?.(prev => { const next = { ...prev }; delete next[selectedPlayer.id]; return next; });
+            setPlayerInstructions?.(prev => { const next = { ...prev }; delete next[selectedPlayer.id]; return next; });
             setPlayers(prev => prev.map(p => p.id === selectedPlayer.id ? { ...p, rosterPlayerId: null, rosterPlayerName: null } : p));
             setSelectedPlayer(null);
           }}>Hapus Peran</button>
@@ -205,6 +262,7 @@ const RoleAssignModal = ({
           <button style={{ flex: 1, background: '#fff', border: 'none', color: '#000', padding: '14px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }} onClick={() => {
             if (pendingRole) setAssignedRoles(prev => ({ ...prev, [selectedPlayer.id]: pendingRole }));
             setRoleDuties?.(prev => ({ ...prev, [selectedPlayer.id]: pendingDuty }));
+            setPlayerInstructions?.(prev => ({ ...prev, [selectedPlayer.id]: pendingInstr }));
             if (pendingPlayerId) {
               const p = roster.find(r => r.id === pendingPlayerId);
               setPlayers(prev => prev.map(pl => pl.id === selectedPlayer.id ? { ...pl, rosterPlayerId: pendingPlayerId, rosterPlayerName: p?.name } : pl));

@@ -138,6 +138,60 @@ body {
   background: transparent;
 }
 
+.custom-shape-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.custom-shape-btn {
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.custom-shape-btn:hover {
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.custom-shape-popover {
+  position: absolute;
+  top: 42px;
+  left: 0;
+  z-index: 160;
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--border2);
+  box-shadow: var(--shadow);
+}
+
+.custom-shape-popover input {
+  width: 145px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--txt);
+  font-size: 12px;
+  outline: none;
+}
+
+.custom-shape-save {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: none;
+  background: #0ea5e9;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .header-right {
   margin-left: auto;
   display: flex;
@@ -806,14 +860,64 @@ canvas#drawc.pen-active {
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.7);
-  background: rgba(0, 0, 0, 0.5);
+  color: rgba(255, 255, 255, 0.72);
+  background: rgba(0, 0, 0, 0.55);
   padding: 6px 14px;
   border-radius: 24px;
   white-space: nowrap;
   backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  z-index: 41;
+}
+
+.hint-add-token {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 12px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tactic-health-strip {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 14px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  z-index: 40;
+}
+
+.tactic-health-strip.ok {
+  background: rgba(22, 163, 74, 0.2);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  color: #86efac;
+}
+
+.tactic-health-strip.warn {
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+
+.ths-stat {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 800;
 }
 
 .trash-zone {
@@ -1463,7 +1567,8 @@ canvas#drawc.pen-active {
   font-size: 12px;
 }
 
-.style-trigger-btn span {
+.style-trigger-btn span,
+.custom-shape-btn .btn-txt {
   display: none;
 }
 

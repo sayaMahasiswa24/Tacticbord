@@ -131,3 +131,47 @@ export const shareTactic = async (tactic) => {
     return { shared: false };
   }
 };
+
+const CUSTOM_FORMATIONS_KEY = 'tacticbord_custom_formations_v1';
+
+export const getCustomFormations = () => {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(CUSTOM_FORMATIONS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+export const saveCustomFormation = (name, players) => {
+  if (typeof window === 'undefined' || !name?.trim()) return null;
+  try {
+    const all = getCustomFormations();
+    const id = `custom_${Date.now()}`;
+    const cleanPlayers = (players || []).map(({ id: pid, posType, side, x, y }) => ({
+      id: pid,
+      posType,
+      side,
+      x: Number((x ?? 0.5).toFixed(4)),
+      y: Number((y ?? 0.5).toFixed(4)),
+    }));
+    all[id] = { id, name: name.trim(), isCustom: true, players: cleanPlayers };
+    localStorage.setItem(CUSTOM_FORMATIONS_KEY, JSON.stringify(all));
+    return all[id];
+  } catch {
+    return null;
+  }
+};
+
+export const deleteCustomFormation = (fid) => {
+  if (typeof window === 'undefined' || !fid) return false;
+  try {
+    const all = getCustomFormations();
+    delete all[fid];
+    localStorage.setItem(CUSTOM_FORMATIONS_KEY, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
+};
