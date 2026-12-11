@@ -192,6 +192,8 @@ export default function LandingIndex() {
                                 src={mockupShowcase}
                                 alt="Showcase"
                                 className="landing-mockup-img"
+                                width={1919}
+                                height={908}
                                 loading="lazy"
                             />
                         </Link>

@@ -35,6 +35,10 @@ describe('LandingPage (LandingIndex)', () => {
 
     expect(screen.getByRole('link', { name: /Open Tactic Canvas/i })).toHaveAttribute('href', '/board');
     expect(screen.getByRole('button', { name: /Install Offline App/i })).toBeInTheDocument();
+
+    const showcaseImg = screen.getByAltText('Showcase');
+    expect(showcaseImg).toHaveAttribute('width', '1919');
+    expect(showcaseImg).toHaveAttribute('height', '908');
   });
 
   it('renders all 4 feature cards correctly', () => {
