@@ -12,11 +12,16 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 describe('LandingPage (LandingIndex)', () => {
-  it('renders hero headline matching Figma design', () => {
+  it('renders football hero headline and SVG tactical pitch diagram', () => {
     render(<LandingIndex />);
     const heroHeading = screen.getByRole('heading', { level: 1 });
-    expect(heroHeading).toHaveTextContent(/Think Tactics\./i);
-    expect(heroHeading).toHaveTextContent(/Build Your Game\./i);
+    expect(heroHeading).toHaveTextContent(/Think Tactics/i);
+    expect(heroHeading).toHaveTextContent(/Build Your Match Plan/i);
+
+    const pitchDiagram = screen.getByRole('img', {
+      name: /4-3-3 tactical pitch diagram with match ball/i,
+    });
+    expect(pitchDiagram).toBeInTheDocument();
   });
 
   it('renders primary CTA buttons linking to /board', () => {
@@ -36,7 +41,7 @@ describe('LandingPage (LandingIndex)', () => {
     expect(screen.getByRole('link', { name: /Open Tactic Canvas/i })).toHaveAttribute('href', '/board');
     expect(screen.getByRole('button', { name: /Install Offline App/i })).toBeInTheDocument();
 
-    const showcaseImg = screen.getByAltText('Showcase');
+    const showcaseImg = screen.getByAltText(/TacticBoard interactive football tactical board preview/i);
     expect(showcaseImg).toHaveAttribute('width', '1919');
     expect(showcaseImg).toHaveAttribute('height', '908');
   });
@@ -49,7 +54,7 @@ describe('LandingPage (LandingIndex)', () => {
     expect(screen.getByText(/Coach-ready sharing/i)).toBeInTheDocument();
   });
 
-  it('renders the 3 steps to match day', () => {
+  it('renders the 3 steps to kick-off', () => {
     render(<LandingIndex />);
     expect(screen.getByText(/Set your shape/i)).toBeInTheDocument();
     expect(screen.getByText(/Draw the movement/i)).toBeInTheDocument();
@@ -58,7 +63,7 @@ describe('LandingPage (LandingIndex)', () => {
 
   it('renders PWA & offline section', () => {
     render(<LandingIndex />);
-    expect(screen.getByText(/Your tactics, ready/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your tactics, ready on the touchline/i)).toBeInTheDocument();
     expect(screen.getByText(/Install from a supported browser/i)).toBeInTheDocument();
     expect(screen.getByText(/Responsive across desktop, tablet, and mobile/i)).toBeInTheDocument();
   });
